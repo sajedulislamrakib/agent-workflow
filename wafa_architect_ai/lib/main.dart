@@ -3,18 +3,26 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'core/constants/layout_limits.dart';
 import 'core/theme/wafa_theme.dart';
-import 'core/widgets/widgets.dart';
+import 'features/shell/application/layout_controller.dart';
+import 'features/shell/presentation/wafa_shell_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  final prefs = await SharedPreferences.getInstance();
 
   if (!kIsWeb && Platform.isMacOS) {
     final window = WindowManager.instance.getCurrent();
     if (window != null) {
-      window.minimumSize = const Size(1200, 800).toNative();
+      window.minimumSize = const Size(
+        LayoutLimits.minWindowWidth,
+        LayoutLimits.minWindowHeight,
+      ).toNative();
       window.setSize(const Size(1440, 900).toNative(), false);
       window.center();
       window.title = 'Wafa Architect AI';
@@ -26,7 +34,14 @@ void main() {
     }
   }
 
-  runApp(const ProviderScope(child: WafaArchitectApp()));
+  runApp(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+      ],
+      child: const WafaArchitectApp(),
+    ),
+  );
 }
 
 class WafaArchitectApp extends StatelessWidget {
@@ -38,34 +53,7 @@ class WafaArchitectApp extends StatelessWidget {
       title: 'Wafa Architect AI',
       debugShowCheckedModeBanner: false,
       theme: buildWafaTheme(),
-      home: const _ThemePreviewPlaceholder(),
-    );
-  }
-}
-
-class _ThemePreviewPlaceholder extends StatelessWidget {
-  const _ThemePreviewPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    final typo = context.wafaType;
-    final metrics = context.wafaMetrics;
-    return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const WafaAvatarMark(),
-            SizedBox(height: metrics.sp12),
-            Text('Wafa Architect AI', style: typo.title),
-            SizedBox(height: metrics.sp8),
-            const WafaStatusPill(
-              connected: true,
-              label: 'Connected to Local Engine • localhost:3333',
-            ),
-          ],
-        ),
-      ),
+      home: const WafaShellScreen(),
     );
   }
 }
