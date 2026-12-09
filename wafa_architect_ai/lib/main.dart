@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'core/theme/wafa_theme.dart';
+import 'core/widgets/widgets.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -34,12 +37,33 @@ class WafaArchitectApp extends StatelessWidget {
     return MaterialApp(
       title: 'Wafa Architect AI',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(useMaterial3: true).copyWith(
-        scaffoldBackgroundColor: const Color(0xFF121418),
-      ),
-      home: const Scaffold(
-        body: Center(
-          child: Text('Wafa Architect AI — Phase 1 Initialized'),
+      theme: buildWafaTheme(),
+      home: const _ThemePreviewPlaceholder(),
+    );
+  }
+}
+
+class _ThemePreviewPlaceholder extends StatelessWidget {
+  const _ThemePreviewPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    final typo = context.wafaType;
+    final metrics = context.wafaMetrics;
+    return Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const WafaAvatarMark(),
+            SizedBox(height: metrics.sp12),
+            Text('Wafa Architect AI', style: typo.title),
+            SizedBox(height: metrics.sp8),
+            const WafaStatusPill(
+              connected: true,
+              label: 'Connected to Local Engine • localhost:3333',
+            ),
+          ],
         ),
       ),
     );
