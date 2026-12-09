@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+:root {
+  --bg-base: #121418;
+  --bg-surface: #181B20;
+  --bg-elevated: #1E222A;
+  --bg-hover: #232833;
+  --bg-selected: #28303D;
+
+  --border-subtle: #252A34;
+  --border-strong: #343B48;
+
+  --text-primary: #E4E1D8;
+  --text-secondary: #A8A59B;
+  --text-muted: #6F7480;
+
+  --accent-sky: #7CB4E6;
+  --accent-sky-bg: rgba(124, 180, 230, 0.14);
+  --accent-sky-border: rgba(124, 180, 230, 0.30);
+
+  --accent-amber: #E3B766;
+  --accent-amber-bg: rgba(227, 183, 102, 0.14);
+  --accent-amber-border: rgba(227, 183, 102, 0.30);
+
+  --status-success: #8DBE9B;
+  --status-success-bg: rgba(141, 190, 155, 0.14);
+  --status-success-border: rgba(141, 190, 155, 0.30);
+
+  --status-error: #D98B80;
+  --status-error-bg: rgba(217, 139, 128, 0.14);
+  --status-error-border: rgba(217, 139, 128, 0.30);
+
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    overflow: hidden;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--accent-sky);
+    outline-offset: 1px;
+  }
+}
+
+.font-code {
+  font-family: 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-ligatures: contextual;
+  font-feature-settings: "calt" 1, "liga" 1;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Soft pulse for running tool badges (0.6 to 1.0 over 1.2s) */
+@keyframes wafa-soft-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+.animate-wafa-pulse {
+  animation: wafa-soft-pulse 1.2s ease-in-out infinite;
+}
+
+/* Subtle streaming caret */
+@keyframes wafa-caret-blink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0;
+  }
+}
+
+.animate-wafa-caret {
+  animation: wafa-caret-blink 0.9s steps(2, start) infinite;
+}
+
+/* Skeleton shimmer */
+@keyframes wafa-skeleton {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.animate-wafa-skeleton {
+  animation: wafa-skeleton 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Thin macOS-style dark scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(111, 116, 128, 0.28);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(111, 116, 128, 0.48);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
