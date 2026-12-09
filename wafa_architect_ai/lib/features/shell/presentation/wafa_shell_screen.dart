@@ -12,6 +12,7 @@ import '../../../core/widgets/widgets.dart';
 import '../../chat/application/chat_controller.dart';
 import '../../chat/domain/chat_models.dart';
 import '../../chat/presentation/chat_canvas.dart';
+import '../../engine/application/engine_controller.dart';
 import '../../sessions/application/sessions_controller.dart';
 import '../../sessions/data/mock_session_repository.dart';
 import '../../sessions/domain/session_models.dart';
@@ -43,7 +44,6 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
 
-  bool _engineConnected = true;
   bool _slideOverOpen = false;
   bool _commandPaletteOpen = false;
   bool _settingsOpen = false;
@@ -219,9 +219,6 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
     final toastNotifier = ref.read(toastControllerProvider.notifier);
 
     ref.read(statePresetProvider.notifier).select(preset);
-    setState(() {
-      _engineConnected = preset != AppStatePreset.engineOffline;
-    });
 
     if (preset == AppStatePreset.streaming) {
       chatNotifier.sendPrompt(
@@ -302,7 +299,10 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
     final sessionsState = ref.watch(sessionsControllerProvider);
     final chatStreamState = ref.watch(chatControllerProvider);
     final wsState = ref.watch(workspaceControllerProvider);
+    final engineHealth = ref.watch(engineControllerProvider);
     final activePreset = ref.watch(statePresetProvider);
+    final engineConnected =
+        activePreset != AppStatePreset.engineOffline && engineHealth.isConnected;
 
     final isLoadingPreset = activePreset == AppStatePreset.loadingSkeletons;
     final visibleSessions = activePreset == AppStatePreset.emptySessions
@@ -442,17 +442,30 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                           sessionsNotifier.renameSession(activeSession.id, next);
                         }
                       },
-                      engineConnected: _engineConnected,
+                      engineConnected: engineConnected,
                       onRetryEngine: () {
-                        setState(() => _engineConnected = true);
                         if (activePreset == AppStatePreset.engineOffline) {
                           ref
                               .read(statePresetProvider.notifier)
                               .select(AppStatePreset.idle);
                         }
-                        toastNotifier.push(
-                          'Reconnected to Local Engine • ${modelContext.endpoint}',
-                          WafaToastTone.success,
+                        unawaited(
+                          ref
+                              .read(engineControllerProvider.notifier)
+                              .retryConnection()
+                              .then((_) {
+                            if (!mounted) return;
+                            final connected =
+                                ref.read(engineControllerProvider).isConnected;
+                            toastNotifier.push(
+                              connected
+                                  ? 'Reconnected to Local Engine • ${modelContext.endpoint}'
+                                  : 'Local Engine still unreachable at ${modelContext.endpoint}',
+                              connected
+                                  ? WafaToastTone.success
+                                  : WafaToastTone.error,
+                            );
+                          }),
                         );
                       },
                       modelContext: modelContext,
@@ -606,7 +619,7 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                       messages: activeMessages,
                                       isStreaming: chatStreamState.isStreaming,
                                       isLoading: isLoadingPreset,
-                                      engineConnected: _engineConnected,
+                                      engineConnected: engineConnected,
                                       endpoint: modelContext.endpoint,
                                       activeWorkspaceId:
                                           activeWorkspace?.id ??
@@ -618,7 +631,6 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                         ref
                                             .read(statePresetProvider.notifier)
                                             .select(AppStatePreset.idle);
-                                        setState(() => _engineConnected = true);
                                         chatNotifier.sendPrompt(
                                           prompt,
                                           ctx,
@@ -654,7 +666,6 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                         );
                                       },
                                       onRetryEngine: () {
-                                        setState(() => _engineConnected = true);
                                         if (activePreset ==
                                             AppStatePreset.engineOffline) {
                                           ref
@@ -662,6 +673,12 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                                   statePresetProvider.notifier)
                                               .select(AppStatePreset.idle);
                                         }
+                                        unawaited(
+                                          ref
+                                              .read(engineControllerProvider
+                                                  .notifier)
+                                              .retryConnection(),
+                                        );
                                       },
                                       onToast: (msg) => toastNotifier.push(
                                         msg,

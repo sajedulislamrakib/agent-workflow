@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/widgets/wafa_toast.dart';
+import '../../engine/application/engine_controller.dart';
+import '../../engine/domain/agent_event.dart';
+import '../../engine/domain/agent_repository.dart';
 import '../../engine/domain/tool_activity.dart';
 import '../../sessions/application/sessions_controller.dart';
-import '../../sessions/data/mock_session_repository.dart';
 import '../../shell/application/layout_controller.dart';
 import '../../workspace/application/workspace_controller.dart';
 import '../domain/chat_models.dart';
@@ -44,14 +46,20 @@ final chatControllerProvider =
 
 class ChatController extends Notifier<ChatStreamState> {
   final List<Timer> _timers = [];
+  StreamSubscription<AgentEvent>? _streamSub;
+  AgentCancellationToken? _cancelToken;
 
   @override
   ChatStreamState build() {
-    ref.onDispose(_cancelTimers);
+    ref.onDispose(_disposeActiveRun);
     return const ChatStreamState();
   }
 
-  void _cancelTimers() {
+  void _disposeActiveRun() {
+    _cancelToken?.cancel();
+    _cancelToken = null;
+    unawaited(_streamSub?.cancel());
+    _streamSub = null;
     for (final t in _timers) {
       t.cancel();
     }
@@ -72,7 +80,7 @@ class ChatController extends Notifier<ChatStreamState> {
     List<String> attachedContext, {
     String activeWorkspaceId = 'ws-wafa-architect',
   }) {
-    _cancelTimers();
+    _disposeActiveRun();
 
     final sessionsNotifier = ref.read(sessionsControllerProvider.notifier);
     final sessionsState = ref.read(sessionsControllerProvider);
@@ -91,9 +99,6 @@ class ChatController extends Notifier<ChatStreamState> {
     final nowMs = DateTime.now().microsecondsSinceEpoch;
     final userMsgId = 'u-$nowMs';
     final assistantMsgId = 'a-${nowMs + 1}';
-    final wantsBlueprint =
-        RegExp(r'blueprint|scaffold|phase|app', caseSensitive: false)
-            .hasMatch(prompt);
 
     final userMessage = ChatMessage(
       id: userMsgId,
@@ -110,30 +115,6 @@ class ChatController extends Notifier<ChatStreamState> {
       timestamp: 'Just now',
       isStreaming: true,
       activitiesExpandedDefault: true,
-      activities: [
-        ToolActivity(
-          id: '$assistantMsgId-t1',
-          kind: ToolKind.rag,
-          label: 'Searching Personal Codebase (Flutter)',
-          status: ToolStatus.running,
-        ),
-        ToolActivity(
-          id: '$assistantMsgId-t2',
-          kind: ToolKind.read,
-          label: 'Reading lib/core/theme/wafa_theme.dart',
-          status: ToolStatus.queued,
-          filePath: 'lib/core/theme/wafa_theme.dart',
-          workspaceId: activeWorkspaceId,
-        ),
-        ToolActivity(
-          id: '$assistantMsgId-t3',
-          kind: ToolKind.write,
-          label: 'Writing lib/features/shell/presentation/workspace_note.dart',
-          status: ToolStatus.queued,
-          filePath: 'lib/features/shell/presentation/workspace_note.dart',
-          workspaceId: activeWorkspaceId,
-        ),
-      ],
     );
 
     final derivedTitle = prompt.length > 44 ? prompt.substring(0, 44) : prompt;
@@ -143,146 +124,168 @@ class ChatController extends Notifier<ChatStreamState> {
       deriveTitleFromPrompt: derivedTitle,
     );
 
+    final token = AgentCancellationToken();
+    _cancelToken = token;
     state = ChatStreamState(
       isStreaming: true,
       activeStreamingSessionId: targetSessionId,
       activeStreamingMessageId: assistantMsgId,
     );
 
-    _schedule(const Duration(milliseconds: 420), () {
-      sessionsNotifier.updateMessage(
+    final modelContext = ref.read(modelContextProvider);
+    final repo = ref.read(agentRepositoryProvider);
+    final stream = repo.sendPrompt(
+      sessionId: targetSessionId,
+      prompt: prompt,
+      attachedContext: attachedContext,
+      workspaceId: activeWorkspaceId,
+      model: modelContext.model,
+      stack: modelContext.stack,
+      cancelToken: token,
+    );
+
+    _streamSub = stream.listen(
+      (event) => _handleAgentEvent(
         targetSessionId!,
         assistantMsgId,
-        (m) => m.copyWith(
-          activities: [
-            m.activities[0].copyWith(
-              status: ToolStatus.done,
-              durationLabel: '0.8s',
-            ),
-            m.activities[1].copyWith(status: ToolStatus.running),
-            m.activities[2],
-          ],
-        ),
-      );
-    });
+        event,
+      ),
+      onError: (Object error) {
+        _finishStreaming(targetSessionId!, assistantMsgId);
+        ref
+            .read(toastControllerProvider.notifier)
+            .push('Stream failed: $error', WafaToastTone.error);
+      },
+      onDone: () {
+        _finishStreaming(targetSessionId!, assistantMsgId);
+      },
+      cancelOnError: false,
+    );
+  }
 
-    _schedule(const Duration(milliseconds: 880), () {
-      sessionsNotifier.updateMessage(
-        targetSessionId!,
-        assistantMsgId,
-        (m) => m.copyWith(
-          activities: [
-            m.activities[0],
-            m.activities[1].copyWith(
-              status: ToolStatus.done,
-              durationLabel: '0.4s',
-            ),
-            m.activities[2].copyWith(status: ToolStatus.running),
-          ],
-        ),
-      );
-    });
+  void _handleAgentEvent(
+    String sessionId,
+    String messageId,
+    AgentEvent event,
+  ) {
+    final sessionsNotifier = ref.read(sessionsControllerProvider.notifier);
 
-    final reply = wantsBlueprint
-        ? '''
-I inspected `wafa_architect_ai` and prepared a 4-phase implementation plan aligned with your `WafaColors` and `WafaMetrics` tokens.
+    switch (event) {
+      case AgentThinkingEvent(:final message):
+        sessionsNotifier.updateMessage(
+          sessionId,
+          messageId,
+          (m) => m.activities.isEmpty
+              ? m.copyWith(activitySummary: message)
+              : m,
+        );
 
-- **Zero hardcoded values**: every component resolves colors and typography from `BuildContext`.
-- **Keyboard-first**: all navigation and blueprint actions map cleanly to macOS `SingleActivator` shortcuts.
-
-Review the blueprint below and press **Cmd+Enter** when you are ready for me to scaffold the files.'''
-        : '''
-I reviewed your workspace context and verified `lib/core/theme/wafa_theme.dart` against your Material 3 macOS guidelines.
-
-### Findings & Generated Artifact
-
-- **Theme isolation**: `WafaColors`, `WafaMetrics`, and `WafaTypography` cleanly separate visual tokens from widget build logic.
-- **SSE readiness**: `AgentEvent` sealed subclasses cover `thinking`, `toolStart`, `toolEnd`, `token`, `blueprint`, `fileWritten`, and `error`.
-
-```dart:lib/features/shell/presentation/workspace_note.dart
-@immutable
-class WorkspaceArchitectureNote {
-  const WorkspaceArchitectureNote({
-    required this.title,
-    required this.verifiedAt,
-    required this.checklist,
-  });
-}
-```''';
-
-    _schedule(const Duration(milliseconds: 1300), () {
-      ref.read(workspaceControllerProvider.notifier).markFileWritten(
-            activeWorkspaceId,
-            'lib/features/shell/presentation/workspace_note.dart',
-            '''import 'package:flutter/foundation.dart';
-
-@immutable
-class WorkspaceArchitectureNote {
-  const WorkspaceArchitectureNote({
-    required this.title,
-    required this.verifiedAt,
-    required this.checklist,
-  });
-
-  final String title;
-  final DateTime verifiedAt;
-  final List<String> checklist;
-}
-''',
-            'dart',
-          );
-      sessionsNotifier.updateMessage(
-        targetSessionId!,
-        assistantMsgId,
-        (m) => m.copyWith(
-          activitySummary: 'Used 3 tools in 1.9s',
-          activities: [
-            m.activities[0],
-            m.activities[1],
-            m.activities[2].copyWith(
-              status: ToolStatus.done,
-              durationLabel: '0.7s',
-            ),
-          ],
-        ),
-      );
-
-      final chunks = <String>[];
-      for (var i = 0; i < reply.length; i += 24) {
-        final end = (i + 24 > reply.length) ? reply.length : i + 24;
-        chunks.add(reply.substring(i, end));
-      }
-
-      var acc = '';
-      for (var idx = 0; idx < chunks.length; idx++) {
-        final isLast = idx == chunks.length - 1;
-        final chunk = chunks[idx];
-        _schedule(Duration(milliseconds: 24 * (idx + 1)), () {
-          acc += chunk;
-          sessionsNotifier.updateMessage(
-            targetSessionId!,
-            assistantMsgId,
-            (m) => m.copyWith(
-              content: acc,
-              isStreaming: !isLast,
-              blueprint: (isLast && wantsBlueprint)
-                  ? kInitialBlueprint.copyWith(
-                      id: 'bp-${DateTime.now().millisecondsSinceEpoch}',
-                      status: BlueprintStatus.awaitingApproval,
-                    )
-                  : m.blueprint,
-            ),
-          );
-          if (isLast) {
-            state = const ChatStreamState(isStreaming: false);
-          }
+      case AgentToolStartEvent(:final tool):
+        sessionsNotifier.updateMessage(sessionId, messageId, (m) {
+          final idx = m.activities.indexWhere((a) => a.id == tool.id);
+          final nextActivities = idx >= 0
+              ? [
+                  for (var i = 0; i < m.activities.length; i++)
+                    if (i == idx) tool else m.activities[i],
+                ]
+              : [...m.activities, tool];
+          return m.copyWith(activities: nextActivities);
         });
-      }
-    });
+
+      case AgentToolEndEvent(
+          :final toolId,
+          :final status,
+          :final durationLabel,
+          :final errorDetails,
+        ):
+        sessionsNotifier.updateMessage(sessionId, messageId, (m) {
+          final nextActivities = [
+            for (final a in m.activities)
+              if (a.id == toolId)
+                a.copyWith(
+                  status: status,
+                  durationLabel: durationLabel,
+                  errorDetails: errorDetails,
+                )
+              else
+                a,
+          ];
+          final allFinished = nextActivities.every(
+            (a) => a.status == ToolStatus.done || a.status == ToolStatus.failed,
+          );
+          final summary = allFinished
+              ? 'Used ${nextActivities.length} tools'
+              : m.activitySummary;
+          return m.copyWith(
+            activities: nextActivities,
+            activitySummary: summary,
+          );
+        });
+
+      case AgentTokenEvent(:final delta):
+        sessionsNotifier.updateMessage(
+          sessionId,
+          messageId,
+          (m) => m.copyWith(content: '${m.content}$delta'),
+        );
+
+      case AgentBlueprintEvent(:final blueprint):
+        sessionsNotifier.updateMessage(
+          sessionId,
+          messageId,
+          (m) => m.copyWith(blueprint: blueprint),
+        );
+
+      case AgentFileWrittenEvent(
+          :final workspaceId,
+          :final path,
+          :final content,
+          :final language,
+        ):
+        if (!_isSafeRelativePath(path)) return;
+        ref.read(workspaceControllerProvider.notifier).markFileWritten(
+              workspaceId,
+              path,
+              content,
+              language,
+            );
+
+      case AgentErrorEvent(:final message):
+        sessionsNotifier.updateMessage(
+          sessionId,
+          messageId,
+          (m) => m.copyWith(
+            isStreaming: false,
+            content: m.content.isEmpty
+                ? '*(Engine error: $message)*'
+                : '${m.content}\n\n*(Engine error: $message)*',
+          ),
+        );
+        ref
+            .read(toastControllerProvider.notifier)
+            .push(message, WafaToastTone.error);
+    }
+  }
+
+  bool _isSafeRelativePath(String path) {
+    if (path.isEmpty || path.startsWith('/')) return false;
+    final segments = path.split('/');
+    return !segments.contains('..');
+  }
+
+  void _finishStreaming(String sessionId, String messageId) {
+    ref.read(sessionsControllerProvider.notifier).updateMessage(
+          sessionId,
+          messageId,
+          (m) => m.isStreaming ? m.copyWith(isStreaming: false) : m,
+        );
+    if (state.isStreaming) {
+      state = const ChatStreamState(isStreaming: false);
+    }
   }
 
   void stopGeneration() {
-    _cancelTimers();
+    _disposeActiveRun();
     final sessionId = state.activeStreamingSessionId;
     final messageId = state.activeStreamingMessageId;
     if (sessionId != null && messageId != null) {
@@ -314,6 +317,15 @@ class WorkspaceArchitectureNote {
   void approveBlueprint(String blueprintId) {
     final sessionsNotifier = ref.read(sessionsControllerProvider.notifier);
     final toastNotifier = ref.read(toastControllerProvider.notifier);
+    final activeSessionId =
+        ref.read(sessionsControllerProvider).activeSession?.id ?? '';
+
+    unawaited(
+      ref.read(agentRepositoryProvider).approveBlueprint(
+            sessionId: activeSessionId,
+            blueprintId: blueprintId,
+          ),
+    );
 
     sessionsNotifier.updateBlueprint(
       blueprintId,
@@ -369,6 +381,16 @@ class WorkspaceArchitectureNote {
   }
 
   void requestRevision(String blueprintId, String feedback) {
+    final activeSessionId =
+        ref.read(sessionsControllerProvider).activeSession?.id ?? '';
+    unawaited(
+      ref.read(agentRepositoryProvider).requestBlueprintRevision(
+            sessionId: activeSessionId,
+            blueprintId: blueprintId,
+            feedback: feedback,
+          ),
+    );
+
     ref.read(sessionsControllerProvider.notifier).updateBlueprint(
           blueprintId,
           (bp) => bp.copyWith(

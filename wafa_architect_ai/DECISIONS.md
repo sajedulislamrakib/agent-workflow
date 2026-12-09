@@ -23,3 +23,9 @@ This document tracks every technical decision and difference between the origina
 - **`FlutterDeliverablesModal` omitted**: The React prototype included a `"Dart Kit"` modal displaying static Flutter reference code; since this app *is* the native Flutter implementation, that web-only showcase modal was omitted in favor of the live Workspace Explorer & Code Inspector.
 - **Hybrid `LocalWorkspaceRepository`**: Reads and watches `~/workspaces` (or `./workspaces`) via `dart:io`, and falls back cleanly to `MockWorkspaceRepository` when no local `workspaces/` directory exists yet.
 - **Deterministic Session Buckets**: `MockSessionRepository` anchors sample session timestamps relative to `DateTime.now()` so `Today`, `Yesterday`, `Previous 7 Days`, and `Earlier` groups always render accurately.
+
+## 6. Clean Architecture Networking (`dio` & `AgentCancellationToken`)
+- **Replaced `http` with `dio` (`^5.11.1`)**: All HTTP calls, `/health` polling, and SSE streams use `Dio` (`DioClientFactory` in `lib/core/network/dio_client.dart`) with `ResponseType.stream` and `CancelToken`.
+- **Pure-Dart Domain Cancellation**: `AgentRepository` in `domain/` accepts a pure-Dart `AgentCancellationToken` instead of `dio.CancelToken` so `domain/` and `presentation/` stay 100% free of `dio` imports; `SseAgentRepository` bridges it to `dio.CancelToken` inside `data/`.
+- **Single-File Endpoint Contract**: All unverified backend routes, request keys, and SSE field names are isolated in `lib/features/engine/data/engine_config.dart` with `TODO(confirm)` markers and `useMockEngine = true` by default.
+
