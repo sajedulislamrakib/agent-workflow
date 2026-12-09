@@ -103,73 +103,99 @@ class CodeInspectorBody extends StatelessWidget {
               color: colors.bgSurface.withValues(alpha: 0.9),
               border: Border(bottom: BorderSide(color: colors.borderSubtle)),
             ),
-            child: Row(
-              children: [
-                WafaButton(
-                  variant: WafaButtonVariant.ghost,
-                  compact: true,
-                  icon: LucideIcons.copy,
-                  label: 'Copy Code',
-                  tooltip: 'Copy Code',
-                  shortcut: 'Cmd+Shift+C',
-                  onPressed: () => onCopyCode(content, fileNode.name),
-                ),
-                SizedBox(width: metrics.sp4),
-                WafaButton(
-                  variant: WafaButtonVariant.ghost,
-                  compact: true,
-                  icon: LucideIcons.externalLink,
-                  label: 'VS Code',
-                  tooltip: 'Open in VS Code',
-                  onPressed: () => onOpenInVsCode(activeWs, fileNode.path),
-                ),
-                const Spacer(),
-                WafaButton(
-                  variant: WafaButtonVariant.icon,
-                  compact: true,
-                  active: wrapLines,
-                  icon: LucideIcons.wrapText,
-                  tooltip: wrapLines ? 'Disable line wrap' : 'Wrap lines',
-                  semanticLabel: 'Toggle wrap lines',
-                  foregroundOverride: wrapLines ? colors.accentSky : null,
-                  onPressed: onToggleWrapLines,
-                ),
-                SizedBox(width: metrics.sp4 + metrics.sp4 / 2),
-                Container(
-                  decoration: BoxDecoration(
-                    color: colors.bgElevated,
-                    borderRadius: BorderRadius.circular(metrics.radiusSmall),
-                    border: Border.all(color: colors.borderSubtle),
-                  ),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _FontStepButton(
-                        icon: LucideIcons.minus,
-                        semanticLabel: 'Decrease code font size',
-                        onTap: () => onChangeFontSize(-1),
-                      ),
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: metrics.sp4 + metrics.sp4 / 2,
-                        ),
-                        child: Text(
-                          '${fontSize.round()}',
-                          style: typo.micro.copyWith(
-                            color: colors.textSecondary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          WafaButton(
+                            variant: WafaButtonVariant.ghost,
+                            compact: true,
+                            icon: LucideIcons.copy,
+                            label: 'Copy Code',
+                            tooltip: 'Copy Code',
+                            shortcut: 'Cmd+Shift+C',
+                            onPressed: () => onCopyCode(content, fileNode.name),
                           ),
-                        ),
+                          SizedBox(width: metrics.sp4),
+                          WafaButton(
+                            variant: WafaButtonVariant.ghost,
+                            compact: true,
+                            icon: LucideIcons.externalLink,
+                            label: 'VS Code',
+                            tooltip: 'Open in VS Code',
+                            onPressed: () =>
+                                onOpenInVsCode(activeWs, fileNode.path),
+                          ),
+                        ],
                       ),
-                      _FontStepButton(
-                        icon: LucideIcons.plus,
-                        semanticLabel: 'Increase code font size',
-                        onTap: () => onChangeFontSize(1),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(width: metrics.sp8),
+                          WafaButton(
+                            variant: WafaButtonVariant.icon,
+                            compact: true,
+                            active: wrapLines,
+                            icon: LucideIcons.wrapText,
+                            tooltip:
+                                wrapLines ? 'Disable line wrap' : 'Wrap lines',
+                            semanticLabel: 'Toggle wrap lines',
+                            foregroundOverride:
+                                wrapLines ? colors.accentSky : null,
+                            onPressed: onToggleWrapLines,
+                          ),
+                          SizedBox(width: metrics.sp4 + metrics.sp4 / 2),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: colors.bgElevated,
+                              borderRadius: BorderRadius.circular(
+                                metrics.radiusSmall,
+                              ),
+                              border: Border.all(color: colors.borderSubtle),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _FontStepButton(
+                                  icon: LucideIcons.minus,
+                                  semanticLabel: 'Decrease code font size',
+                                  onTap: () => onChangeFontSize(-1),
+                                ),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: metrics.sp4 + metrics.sp4 / 2,
+                                  ),
+                                  child: Text(
+                                    '${fontSize.round()}',
+                                    style: typo.micro.copyWith(
+                                      color: colors.textSecondary,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                _FontStepButton(
+                                  icon: LucideIcons.plus,
+                                  semanticLabel: 'Increase code font size',
+                                  onTap: () => onChangeFontSize(1),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
           // Sticky Breadcrumb

@@ -13,17 +13,24 @@ import '../../chat/application/chat_controller.dart';
 import '../../chat/domain/chat_models.dart';
 import '../../chat/presentation/chat_canvas.dart';
 import '../../sessions/application/sessions_controller.dart';
+import '../../sessions/data/mock_session_repository.dart';
+import '../../sessions/domain/session_models.dart';
 import '../../sessions/presentation/sessions_sidebar.dart';
 import '../../workspace/application/workspace_controller.dart';
 import '../../workspace/domain/workspace_models.dart';
 import '../../workspace/presentation/right_panel.dart';
 import '../../workspace/presentation/slide_over_inspector.dart';
 import '../application/layout_controller.dart';
+import '../application/state_preset_controller.dart';
 import '../domain/shell_models.dart';
+import 'command_palette_dialog.dart';
+import 'settings_modal.dart';
+import 'state_switcher_popover.dart';
 import 'title_bar.dart';
 
 /// Main three-pane macOS desktop workspace shell with keyboard shortcuts,
-/// persisted pane sizes, slide-over inspector, and non-blocking toast overlay.
+/// persisted pane sizes, Cmd+K Command Palette, 11 debug state presets,
+/// slide-over inspector, and non-blocking toast overlay.
 class WafaShellScreen extends ConsumerStatefulWidget {
   const WafaShellScreen({super.key});
 
@@ -35,8 +42,40 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
   late final MultiSplitViewController _splitController;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+
   bool _engineConnected = true;
   bool _slideOverOpen = false;
+  bool _commandPaletteOpen = false;
+  bool _settingsOpen = false;
+  bool _stateSwitcherOpen = false;
+
+  static const List<PaletteActionItem> _paletteActions = [
+    PaletteActionItem(
+      id: 'new-session',
+      label: 'New Session',
+      shortcut: 'Cmd+N',
+      description: 'Start a fresh architecture thread',
+    ),
+    PaletteActionItem(
+      id: 'toggle-sidebar',
+      label: 'Toggle Session Sidebar',
+      shortcut: 'Cmd+B',
+    ),
+    PaletteActionItem(
+      id: 'toggle-explorer',
+      label: 'Toggle Workspace Explorer',
+      shortcut: 'Cmd+\\',
+    ),
+    PaletteActionItem(
+      id: 'open-states',
+      label: 'Switch Preview State (11 States)',
+      description: 'Test streaming, error, offline, empty & skeleton views',
+    ),
+    PaletteActionItem(
+      id: 'open-settings',
+      label: 'Open Settings & Shortcuts',
+    ),
+  ];
 
   @override
   void initState() {
@@ -109,6 +148,7 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
   }
 
   void _createNewSession() {
+    ref.read(statePresetProvider.notifier).select(AppStatePreset.idle);
     final wsId = ref.read(workspaceControllerProvider).activeWorkspaceId;
     ref
         .read(sessionsControllerProvider.notifier)
@@ -173,6 +213,85 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
         );
   }
 
+  void _selectStatePreset(AppStatePreset preset) {
+    final chatNotifier = ref.read(chatControllerProvider.notifier);
+    final layoutNotifier = ref.read(layoutControllerProvider.notifier);
+    final toastNotifier = ref.read(toastControllerProvider.notifier);
+
+    ref.read(statePresetProvider.notifier).select(preset);
+    setState(() {
+      _engineConnected = preset != AppStatePreset.engineOffline;
+    });
+
+    if (preset == AppStatePreset.streaming) {
+      chatNotifier.sendPrompt(
+        'Walk through the dark-mode contrast ratios and reduced-motion rules for Wafa Architect AI.',
+        const ['wafa_architect_ai'],
+        activeWorkspaceId: ref.read(workspaceControllerProvider).activeWorkspaceId,
+      );
+      return;
+    }
+
+    chatNotifier.setStreamingOverride(preset == AppStatePreset.toolRunning);
+
+    if (preset == AppStatePreset.longCode) {
+      layoutNotifier.setExplorerOpen(true);
+      layoutNotifier.setRightWidth(480);
+      layoutNotifier.setRightViewMode(ExplorerViewMode.code);
+      unawaited(
+        _openFile('ws-wafa-architect', 'lib/core/theme/wafa_theme.dart'),
+      );
+    } else if (preset == AppStatePreset.noWorkspaces) {
+      layoutNotifier.setExplorerOpen(true);
+      layoutNotifier.setRightViewMode(ExplorerViewMode.split);
+    } else if (preset == AppStatePreset.blueprintApproval) {
+      ref
+          .read(sessionsControllerProvider.notifier)
+          .replaceBlueprintInFirstSession(kInitialBlueprint);
+    }
+
+    toastNotifier.push('Switched preview state: ${preset.label}');
+  }
+
+  void _executePaletteResult(CommandPaletteResult result) {
+    final layoutNotifier = ref.read(layoutControllerProvider.notifier);
+    switch (result.category) {
+      case PaletteCategory.sessions:
+        if (result.sessionId != null) {
+          ref.read(statePresetProvider.notifier).select(AppStatePreset.idle);
+          ref
+              .read(sessionsControllerProvider.notifier)
+              .selectSession(result.sessionId!);
+        }
+      case PaletteCategory.workspaces:
+        if (result.workspaceId != null) {
+          ref.read(statePresetProvider.notifier).select(AppStatePreset.idle);
+          ref
+              .read(workspaceControllerProvider.notifier)
+              .selectWorkspace(result.workspaceId!);
+          layoutNotifier.setExplorerOpen(true);
+        }
+      case PaletteCategory.files:
+        if (result.workspaceId != null && result.filePath != null) {
+          ref.read(statePresetProvider.notifier).select(AppStatePreset.idle);
+          unawaited(_openFile(result.workspaceId!, result.filePath!));
+        }
+      case PaletteCategory.actions:
+        switch (result.actionId) {
+          case 'new-session':
+            _createNewSession();
+          case 'toggle-sidebar':
+            layoutNotifier.toggleSidebar();
+          case 'toggle-explorer':
+            layoutNotifier.toggleExplorer();
+          case 'open-states':
+            setState(() => _stateSwitcherOpen = true);
+          case 'open-settings':
+            setState(() => _settingsOpen = true);
+        }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.wafaColors;
@@ -183,10 +302,31 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
     final sessionsState = ref.watch(sessionsControllerProvider);
     final chatStreamState = ref.watch(chatControllerProvider);
     final wsState = ref.watch(workspaceControllerProvider);
+    final activePreset = ref.watch(statePresetProvider);
 
-    final activeSession = sessionsState.activeSession;
-    final activeMessages = activeSession?.messages ?? const <ChatMessage>[];
-    final activeWorkspace = wsState.activeWorkspace;
+    final isLoadingPreset = activePreset == AppStatePreset.loadingSkeletons;
+    final visibleSessions = activePreset == AppStatePreset.emptySessions
+        ? const <SessionItem>[]
+        : sessionsState.sessions;
+    final visibleWorkspaces = activePreset == AppStatePreset.noWorkspaces
+        ? const <WorkspaceProject>[]
+        : wsState.workspaces;
+    final visibleTabs = activePreset == AppStatePreset.noWorkspaces
+        ? const <OpenFileTab>[]
+        : wsState.openTabs;
+
+    final activeSession = activePreset == AppStatePreset.emptySessions
+        ? null
+        : sessionsState.activeSession;
+    final presetMessages = buildPresetMessages(activePreset);
+    final activeMessages = activePreset == AppStatePreset.emptySessions
+        ? const <ChatMessage>[]
+        : (presetMessages ?? activeSession?.messages ?? const <ChatMessage>[]);
+
+    final activeWorkspace = visibleWorkspaces
+            .where((w) => w.id == wsState.activeWorkspaceId)
+            .firstOrNull ??
+        visibleWorkspaces.firstOrNull;
     final attachableFilePaths = activeWorkspace != null
         ? WorkspaceTreeUtils.flattenFiles(activeWorkspace.files)
             .take(8)
@@ -213,7 +353,7 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
           ToggleCommandPaletteIntent:
               CallbackAction<ToggleCommandPaletteIntent>(
             onInvoke: (_) {
-              toastNotifier.push('Command Palette (Cmd+K) ready in Phase 7');
+              setState(() => _commandPaletteOpen = !_commandPaletteOpen);
               return null;
             },
           ),
@@ -246,6 +386,11 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                 final bp = m.blueprint;
                 if (bp != null &&
                     bp.status == BlueprintStatus.awaitingApproval) {
+                  if (activePreset == AppStatePreset.blueprintApproval) {
+                    ref
+                        .read(statePresetProvider.notifier)
+                        .select(AppStatePreset.idle);
+                  }
                   chatNotifier.approveBlueprint(bp.id);
                   break;
                 }
@@ -255,9 +400,21 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
           ),
           StopGenerationIntent: CallbackAction<StopGenerationIntent>(
             onInvoke: (_) {
-              if (_slideOverOpen) {
+              if (_commandPaletteOpen) {
+                setState(() => _commandPaletteOpen = false);
+              } else if (_settingsOpen) {
+                setState(() => _settingsOpen = false);
+              } else if (_stateSwitcherOpen) {
+                setState(() => _stateSwitcherOpen = false);
+              } else if (_slideOverOpen) {
                 setState(() => _slideOverOpen = false);
               } else if (chatStreamState.isStreaming) {
+                if (activePreset == AppStatePreset.streaming ||
+                    activePreset == AppStatePreset.toolRunning) {
+                  ref
+                      .read(statePresetProvider.notifier)
+                      .select(AppStatePreset.idle);
+                }
                 chatNotifier.stopGeneration();
               }
               return null;
@@ -288,6 +445,11 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                       engineConnected: _engineConnected,
                       onRetryEngine: () {
                         setState(() => _engineConnected = true);
+                        if (activePreset == AppStatePreset.engineOffline) {
+                          ref
+                              .read(statePresetProvider.notifier)
+                              .select(AppStatePreset.idle);
+                        }
                         toastNotifier.push(
                           'Reconnected to Local Engine • ${modelContext.endpoint}',
                           WafaToastTone.success,
@@ -309,11 +471,8 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                         layoutNotifier.setExplorerOpen(nextOpen);
                       },
                       onNewSession: _createNewSession,
-                      onOpenCommandPalette: () {
-                        toastNotifier.push(
-                          'Command Palette (Cmd+K) ready in Phase 7',
-                        );
-                      },
+                      onOpenCommandPalette: () =>
+                          setState(() => _commandPaletteOpen = true),
                     ),
                     Expanded(
                       child: LayoutBuilder(
@@ -340,15 +499,19 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                 return switch (area.id) {
                                   'sidebar' => SessionsSidebar(
                                       key: const Key('pane-sidebar'),
-                                      sessions: sessionsState.sessions,
+                                      sessions: visibleSessions,
                                       activeSessionId: activeSession?.id,
                                       searchController: _searchController,
                                       searchFocusNode: _searchFocusNode,
                                       searchQuery: sessionsState.searchQuery,
                                       onSearchChanged:
                                           sessionsNotifier.setSearchQuery,
-                                      onSelectSession:
-                                          sessionsNotifier.selectSession,
+                                      onSelectSession: (id) {
+                                        ref
+                                            .read(statePresetProvider.notifier)
+                                            .select(AppStatePreset.idle);
+                                        sessionsNotifier.selectSession(id);
+                                      },
                                       onNewSession: _createNewSession,
                                       onTogglePin: sessionsNotifier.togglePin,
                                       onRenameSession:
@@ -357,30 +520,29 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                         sessionsNotifier.deleteSession(id);
                                         toastNotifier.push('Session deleted');
                                       },
-                                      onOpenSettings: () {
-                                        toastNotifier.push(
-                                          'Settings modal ready in Phase 7',
-                                        );
-                                      },
-                                      onToggleStateSwitcher: () {
-                                        toastNotifier.push(
-                                          'State switcher ready in Phase 7',
-                                        );
-                                      },
+                                      onOpenSettings: () =>
+                                          setState(() => _settingsOpen = true),
+                                      onToggleStateSwitcher: () => setState(
+                                        () => _stateSwitcherOpen =
+                                            !_stateSwitcherOpen,
+                                      ),
+                                      hasNonIdlePreset:
+                                          activePreset != AppStatePreset.idle,
+                                      isLoading: isLoadingPreset,
                                     ),
                                   'explorer' => RightPanel(
                                       key: const Key('pane-explorer'),
                                       viewMode: layout.rightViewMode,
                                       splitRatio: layout.rightSplitRatio,
-                                      workspaces: wsState.workspaces,
+                                      workspaces: visibleWorkspaces,
                                       activeWorkspaceId:
                                           wsState.activeWorkspaceId,
                                       expandedFolders: wsState.expandedFolders,
-                                      openTabs: wsState.openTabs,
+                                      openTabs: visibleTabs,
                                       activeTabPath: wsState.activeTabPath,
                                       wrapLines: wsState.wrapLines,
                                       fontSize: wsState.codeFontSize,
-                                      isLoading: false,
+                                      isLoading: isLoadingPreset,
                                       onChangeViewMode:
                                           layoutNotifier.setRightViewMode,
                                       onChangeSplitRatio:
@@ -403,6 +565,9 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                         );
                                       },
                                       onScaffoldFirstWorkspace: () {
+                                        ref
+                                            .read(statePresetProvider.notifier)
+                                            .select(AppStatePreset.idle);
                                         unawaited(wsNotifier.refresh());
                                         toastNotifier.push(
                                           'Loaded workspace',
@@ -440,7 +605,7 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                       key: const Key('pane-canvas'),
                                       messages: activeMessages,
                                       isStreaming: chatStreamState.isStreaming,
-                                      isLoading: false,
+                                      isLoading: isLoadingPreset,
                                       engineConnected: _engineConnected,
                                       endpoint: modelContext.endpoint,
                                       activeWorkspaceId:
@@ -450,6 +615,10 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                           activeWorkspace?.name,
                                       attachableFilePaths: attachableFilePaths,
                                       onSendPrompt: (prompt, ctx) {
+                                        ref
+                                            .read(statePresetProvider.notifier)
+                                            .select(AppStatePreset.idle);
+                                        setState(() => _engineConnected = true);
                                         chatNotifier.sendPrompt(
                                           prompt,
                                           ctx,
@@ -460,21 +629,39 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                       },
                                       onStopGeneration:
                                           chatNotifier.stopGeneration,
-                                      onApproveBlueprint:
-                                          chatNotifier.approveBlueprint,
+                                      onApproveBlueprint: (bpId) {
+                                        if (activePreset ==
+                                            AppStatePreset.blueprintApproval) {
+                                          ref
+                                              .read(
+                                                  statePresetProvider.notifier)
+                                              .select(AppStatePreset.idle);
+                                        }
+                                        chatNotifier.approveBlueprint(bpId);
+                                      },
                                       onRequestRevision:
                                           chatNotifier.requestRevision,
                                       onCopyPlan: chatNotifier.copyPlan,
                                       onOpenFile: (wsId, path) =>
                                           unawaited(_openFile(wsId, path)),
                                       onRetryTool: (_) {
+                                        ref
+                                            .read(statePresetProvider.notifier)
+                                            .select(AppStatePreset.idle);
                                         toastNotifier.push(
-                                          'Tool retried',
+                                          'Retried Tavily lookup — recovered cleanly',
                                           WafaToastTone.success,
                                         );
                                       },
                                       onRetryEngine: () {
                                         setState(() => _engineConnected = true);
+                                        if (activePreset ==
+                                            AppStatePreset.engineOffline) {
+                                          ref
+                                              .read(
+                                                  statePresetProvider.notifier)
+                                              .select(AppStatePreset.idle);
+                                        }
                                       },
                                       onToast: (msg) => toastNotifier.push(
                                         msg,
@@ -492,8 +679,8 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                 ),
                 SlideOverInspectorDrawer(
                   open: _slideOverOpen && !layout.rightOpen,
-                  workspaces: wsState.workspaces,
-                  openTabs: wsState.openTabs,
+                  workspaces: visibleWorkspaces,
+                  openTabs: visibleTabs,
                   activeTabPath: wsState.activeTabPath,
                   wrapLines: wsState.wrapLines,
                   fontSize: wsState.codeFontSize,
@@ -511,6 +698,32 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                   },
                   onOpenInVsCode: (ws, path) =>
                       unawaited(_handleOpenInVsCode(ws, path)),
+                ),
+                CommandPaletteDialog(
+                  open: _commandPaletteOpen,
+                  sessions: visibleSessions,
+                  workspaces: visibleWorkspaces,
+                  actions: _paletteActions,
+                  onClose: () => setState(() => _commandPaletteOpen = false),
+                  onExecute: _executePaletteResult,
+                ),
+                StateSwitcherPopover(
+                  open: _stateSwitcherOpen,
+                  activePreset: activePreset,
+                  onSelectPreset: _selectStatePreset,
+                  onClose: () => setState(() => _stateSwitcherOpen = false),
+                ),
+                SettingsModal(
+                  open: _settingsOpen,
+                  modelContext: modelContext,
+                  onClose: () => setState(() => _settingsOpen = false),
+                  onSave: (next) {
+                    ref.read(modelContextProvider.notifier).update(next);
+                    toastNotifier.push(
+                      'Saved endpoint: ${next.endpoint}',
+                      WafaToastTone.success,
+                    );
+                  },
                 ),
                 WafaToastStack(
                   toasts: toasts,
