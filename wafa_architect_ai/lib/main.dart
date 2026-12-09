@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 import 'core/constants/layout_limits.dart';
 import 'core/theme/wafa_theme.dart';
 import 'features/shell/application/layout_controller.dart';
+import 'features/shell/application/theme_controller.dart';
 import 'features/shell/presentation/wafa_shell_screen.dart';
 
 Future<void> main() async {
@@ -44,15 +45,18 @@ Future<void> main() async {
   );
 }
 
-class WafaArchitectApp extends StatelessWidget {
+class WafaArchitectApp extends ConsumerWidget {
   const WafaArchitectApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeControllerProvider);
     return MaterialApp(
       title: 'Wafa Architect AI',
       debugShowCheckedModeBanner: false,
-      theme: buildWafaTheme(),
+      theme: buildWafaLightTheme(),
+      darkTheme: buildWafaDarkTheme(),
+      themeMode: themeMode,
       home: const WafaShellScreen(),
     );
   }

@@ -37,6 +37,16 @@ class WafaMetrics extends ThemeExtension<WafaMetrics> {
     ],
   });
 
+  static const WafaMetrics light = WafaMetrics(
+    overlayShadow: [
+      BoxShadow(
+        color: Color(0x1F000000),
+        blurRadius: 24,
+        offset: Offset(0, 8),
+      ),
+    ],
+  );
+
   final double sp4;
   final double sp8;
   final double sp12;

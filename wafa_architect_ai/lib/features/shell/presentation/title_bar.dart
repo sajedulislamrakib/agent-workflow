@@ -27,6 +27,8 @@ class WafaTitleBar extends StatefulWidget {
     required this.onToggleExplorer,
     required this.onNewSession,
     required this.onOpenCommandPalette,
+    this.isDarkMode = true,
+    this.onToggleTheme,
   });
 
   final String sessionTitle;
@@ -41,6 +43,8 @@ class WafaTitleBar extends StatefulWidget {
   final VoidCallback onToggleExplorer;
   final VoidCallback onNewSession;
   final VoidCallback onOpenCommandPalette;
+  final bool isDarkMode;
+  final VoidCallback? onToggleTheme;
 
   @override
   State<WafaTitleBar> createState() => _WafaTitleBarState();
@@ -179,6 +183,19 @@ class _WafaTitleBarState extends State<WafaTitleBar> {
             onUpdate: widget.onUpdateModelContext,
           ),
           SizedBox(width: metrics.sp12),
+          WafaButton(
+            variant: WafaButtonVariant.icon,
+            icon: widget.isDarkMode ? LucideIcons.sun : LucideIcons.moon,
+            tooltip: widget.isDarkMode
+                ? 'Switch to Light Theme'
+                : 'Switch to Dark Theme',
+            shortcut: 'Cmd+Shift+L',
+            semanticLabel: widget.isDarkMode
+                ? 'Switch to Light Theme'
+                : 'Switch to Dark Theme',
+            onPressed: widget.onToggleTheme,
+          ),
+          SizedBox(width: metrics.sp4 + metrics.sp4 / 2),
           WafaButton(
             variant: WafaButtonVariant.icon,
             icon: LucideIcons.command,

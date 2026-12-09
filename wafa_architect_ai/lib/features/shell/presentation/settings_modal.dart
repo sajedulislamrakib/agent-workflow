@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/wafa_theme.dart';
 import '../../../core/widgets/widgets.dart';
 import '../domain/shell_models.dart';
+import 'settings_appearance_section.dart';
 
 /// Settings & Keyboard Reference modal.
 class SettingsModal extends StatefulWidget {
@@ -13,12 +14,16 @@ class SettingsModal extends StatefulWidget {
     required this.modelContext,
     required this.onClose,
     required this.onSave,
+    this.themeMode = ThemeMode.dark,
+    this.onChangeThemeMode,
   });
 
   final bool open;
   final ModelContextConfig modelContext;
   final VoidCallback onClose;
   final ValueChanged<ModelContextConfig> onSave;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onChangeThemeMode;
 
   @override
   State<SettingsModal> createState() => _SettingsModalState();
@@ -59,6 +64,7 @@ class _SettingsModalState extends State<SettingsModal> {
       ('Cmd+Enter', 'Approve active Blueprint'),
       ('Esc', 'Stop stream / close modal'),
       ('Cmd+Shift+C', 'Copy active file contents'),
+      ('Cmd+Shift+L', 'Toggle light / dark theme'),
     ];
 
     return Positioned.fill(
@@ -88,6 +94,13 @@ class _SettingsModalState extends State<SettingsModal> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (widget.onChangeThemeMode != null) ...[
+                            SettingsAppearanceSection(
+                              themeMode: widget.themeMode,
+                              onChanged: widget.onChangeThemeMode!,
+                            ),
+                            SizedBox(height: metrics.sp20),
+                          ],
                           Text(
                             'LOCAL NODE.JS + LANGGRAPH SSE ENDPOINT',
                             style: typo.sectionLabel,

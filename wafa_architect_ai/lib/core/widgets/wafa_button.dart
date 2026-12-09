@@ -62,10 +62,15 @@ class _WafaButtonState extends State<WafaButton> {
 
     switch (widget.variant) {
       case WafaButtonVariant.primary:
+        final isLight = Theme.of(context).brightness == Brightness.light;
         bgColor = _pressed
             ? colors.accentSky.withValues(alpha: 0.85)
             : _hovered
-                ? Color.lerp(colors.accentSky, colors.textPrimary, 0.16)!
+                ? Color.lerp(
+                    colors.accentSky,
+                    isLight ? colors.bgBase : colors.textPrimary,
+                    isLight ? 0.14 : 0.16,
+                  )!
                 : colors.accentSky;
         fgColor = colors.bgBase;
         borderColor = colors.accentSky;

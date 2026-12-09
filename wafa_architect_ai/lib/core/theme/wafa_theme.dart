@@ -16,30 +16,50 @@ extension WafaThemeContext on BuildContext {
 }
 
 /// Builds the complete Material 3 dark theme for Wafa Architect AI.
-ThemeData buildWafaTheme() {
-  const colors = WafaColors.dark;
-  const metrics = WafaMetrics();
+ThemeData buildWafaDarkTheme() => buildWafaTheme(brightness: Brightness.dark);
+
+/// Builds the complete Material 3 light theme for Wafa Architect AI.
+ThemeData buildWafaLightTheme() => buildWafaTheme(brightness: Brightness.light);
+
+/// Builds the complete Material 3 theme for Wafa Architect AI.
+ThemeData buildWafaTheme({Brightness brightness = Brightness.dark}) {
+  final isLight = brightness == Brightness.light;
+  final colors = isLight ? WafaColors.light : WafaColors.dark;
+  final metrics = isLight ? WafaMetrics.light : const WafaMetrics();
   final typography = WafaTypography.fromColors(colors);
 
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: brightness,
     fontFamily: 'Inter',
     scaffoldBackgroundColor: colors.bgBase,
     canvasColor: colors.bgSurface,
     dividerColor: colors.borderSubtle,
-    colorScheme: ColorScheme.dark(
-      primary: colors.accentSky,
-      onPrimary: colors.bgBase,
-      secondary: colors.accentAmber,
-      onSecondary: colors.bgBase,
-      surface: colors.bgSurface,
-      onSurface: colors.textPrimary,
-      error: colors.statusError,
-      onError: colors.bgBase,
-      outline: colors.borderSubtle,
-      outlineVariant: colors.borderStrong,
-    ),
+    colorScheme: isLight
+        ? ColorScheme.light(
+            primary: colors.accentSky,
+            onPrimary: colors.bgBase,
+            secondary: colors.accentAmber,
+            onSecondary: colors.bgBase,
+            surface: colors.bgSurface,
+            onSurface: colors.textPrimary,
+            error: colors.statusError,
+            onError: colors.bgBase,
+            outline: colors.borderSubtle,
+            outlineVariant: colors.borderStrong,
+          )
+        : ColorScheme.dark(
+            primary: colors.accentSky,
+            onPrimary: colors.bgBase,
+            secondary: colors.accentAmber,
+            onSecondary: colors.bgBase,
+            surface: colors.bgSurface,
+            onSurface: colors.textPrimary,
+            error: colors.statusError,
+            onError: colors.bgBase,
+            outline: colors.borderSubtle,
+            outlineVariant: colors.borderStrong,
+          ),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: colors.accentSky,
       selectionColor: colors.accentSky.withValues(alpha: 0.25),

@@ -1,41 +1,46 @@
-# Plan: Replace Dummy App Data with Real Backend API Data (`Dio` + Clean Architecture)
+# Plan: Dual Dark/Light Theme System & Theme Toggle
 
 ## 1. Purpose of the Plan
-Replace all dummy in-memory fixtures (`MockSessionRepository`, `MockWorkspaceRepository`, `MockAgentRepository`) with live API integrations defined in `/Users/sajedulislamrakib/Downloads/Wafa Architect AI - Backend API Documentation.md`, using `Dio` (`ResponseType.stream` for SSE) and maintaining a single source of truth for all endpoints inside `lib/core/network/api_endpoints.dart`.
+Add a complete **Light Theme** (`WafaColors.light` + `WafaMetrics.light` + `buildWafaLightTheme()`) grounded in the existing Wafa design token architecture, wire a persisted `ThemeMode` toggle (`Dark` / `Light` / `System`) across the Title Bar, Settings Modal, Command Palette (`Cmd+K`), and keyboard shortcut (`Cmd+Shift+L`), and ensure all widgets, syntax highlighting, and overlays adapt seamlessly with WCAG AA contrast.
 
-## 2. Backend API Contract Summary
-- **Base URL:** `http://localhost:3333`
-- **`GET /api/health`** -> `{ "status": "online", "engine": "Wafa Architect AI", "port": 3333, "timestamp": "..." }`
-- **`POST /api/chat/stream`** (`Accept: text/event-stream`, body `{ "sessionId": ..., "message": ... }`):
-  - SSE `data: { "type": "<event>", "data": <payload> }`:
-    - `tool_start`: `{ "name": string, "args": map }`
-    - `tool_end`: `{ "name": string }`
-    - `message`: `string` (Markdown assistant reply)
-    - `error`: `string` (error message)
-    - `done`: `true`
-  - Known tool names: `fetch_personal_coding_style`, `list_workspace_projects`, `list_project_files`, `read_project_file`, `write_project_file`, `delete_workspace_project`, `tavily_search`, `read_webpage`.
-- **`POST /api/reset`** (body `{ "sessionId": ... }`) -> `{ "ok": true }`
-- **`GET /api/workspaces`** -> `{ "projects": [ { "name": string, "files": [string, ...] } ] }`
-- **`GET /api/workspaces/:project/file?path=<relativePath>`** -> `{ "content": string }`
+## 2. Light Theme Design Tokens (`WafaColors.light` & `WafaMetrics.light`)
+Warm alabaster-slate surfaces paired with deep charcoal ink and accessible darker-hue accents (preserving the exact warm editorial aesthetic without pure-white glare):
+- `bgBase`: `#F6F5F1` (canvas)
+- `bgSurface`: `#ECEAE4` (sidebar & explorer)
+- `bgElevated`: `#FFFFFF` (cards, composer, modals, popovers)
+- `bgHover`: `#E3E1DA`
+- `bgSelected`: `#D9E3EE`
+- `borderSubtle`: `#DAD7CE`
+- `borderStrong`: `#B9B5AA`
+- `textPrimary`: `#1A1D23`
+- `textSecondary`: `#4F5460`
+- `textMuted`: `#6B707C`
+- `accentSky`: `#2B6CB0`
+- `accentAmber`: `#B7791F`
+- `statusSuccess`: `#27794B`
+- `statusError`: `#B84237`
+- `overlayShadow` (light): softer `Color(0x1F000000)` blur 24, offset `(0, 8)`.
 
 ## 3. Full Paths of New Files to Create
-- `wafa_architect_ai/lib/core/network/api_endpoints.dart` — Single source of truth in `core/` for base URL, endpoint paths, timeouts, request/response JSON keys, SSE event types, and tool name constants.
-- `wafa_architect_ai/lib/features/workspace/data/remote_workspace_repository.dart` — `Dio`-backed `WorkspaceRepository` consuming `GET /api/workspaces` and `GET /api/workspaces/:project/file?path=...`, converting flat file paths into nested `FileNode` trees and mapping `DioException` to `Either` / safe empty results.
-- `wafa_architect_ai/lib/features/sessions/data/local_session_repository.dart` — `SharedPreferences`-backed `SessionRepository` persisting real user sessions locally (starting with a clean empty state instead of 5 dummy mock sessions).
-- `wafa_architect_ai/test/remote_workspace_repository_test.dart` — `Dio` `HttpClientAdapter` unit tests for `GET /api/workspaces` and `GET /api/workspaces/:project/file?path=...`.
+- `wafa_architect_ai/lib/features/shell/application/theme_controller.dart` — Riverpod `NotifierProvider<ThemeController, ThemeMode>` persisted in `SharedPreferences` (`wafa_architect_theme_mode_v1`) with `toggle()`, `setMode(ThemeMode)`, and cycle support.
+- `wafa_architect_ai/test/theme_toggle_test.dart` — Widget & unit tests verifying dark/light token values, `ThemeController` persistence, Title Bar toggle, Settings appearance switcher, Command Palette theme action, and zero layout overflows in Light mode.
 
 ## 4. Full Paths of Existing Files to Update
-- `wafa_architect_ai/lib/features/engine/data/engine_config.dart` — Set `useMockEngine = false` and delegate all route/key constants to `ApiEndpoints` inside `core/network/`.
-- `wafa_architect_ai/lib/features/engine/domain/agent_repository.dart` — Add `Future<Either<Failure, Unit>> resetSession({required String sessionId})` and update `sendPrompt` contract.
-- `wafa_architect_ai/lib/features/engine/data/sse_event_parser.dart` — Parse `data: { "type": "...", "data": ... }` frames (`tool_start`, `tool_end`, `message`, `error`, `done`) and map tool names to `ToolKind` + friendly labels + optional file path/workspace args.
-- `wafa_architect_ai/lib/features/engine/data/sse_agent_repository.dart` — Wire `ApiEndpoints.health`, `ApiEndpoints.chatStream`, and `ApiEndpoints.resetSession` using `Dio`.
-- `wafa_architect_ai/lib/features/engine/data/mock_agent_repository.dart` — Implement `resetSession` for unit tests / offline debug fallback.
-- `wafa_architect_ai/lib/features/engine/application/engine_controller.dart` — Store `engineName` from `/api/health` and poll `GET /api/health` via `Dio`.
-- `wafa_architect_ai/lib/features/chat/application/chat_controller.dart` — Send real `{sessionId, message}` prompts, match `tool_end` by tool name, trigger `workspaceControllerProvider.notifier.refresh()` when stream completes (and on `write_project_file`), and call `resetSession` on new/deleted sessions.
-- `wafa_architect_ai/lib/features/sessions/domain/session_repository.dart` & `sessions_controller.dart` — Switch default `sessionRepositoryProvider` to `LocalSessionRepository` (persisting real conversations, no dummy sessions on startup).
-- `wafa_architect_ai/lib/features/workspace/application/workspace_controller.dart` — Switch default `workspaceRepositoryProvider` to `RemoteWorkspaceRepository` (using `Dio` + `ApiEndpoints`), remove dummy `MockWorkspaceRepository` fallback, and add clean refresh/open support.
-- `wafa_architect_ai/lib/features/shell/presentation/wafa_shell_screen.dart` & `title_bar.dart` — Surface live engine name/status, handle real empty workspaces/sessions, and trigger `resetSession` on `New Session`.
-- `wafa_architect_ai/test/` — Update existing tests to pass with the real API defaults (`useMockEngine = false`, empty initial session/workspace repositories unless overridden in tests) and verify `SseEventParser`, `SseAgentRepository`, and `RemoteWorkspaceRepository` with `Dio` `HttpClientAdapter`.
+- `wafa_architect_ai/lib/core/theme/wafa_colors.dart` — Add `static const WafaColors light`.
+- `wafa_architect_ai/lib/core/theme/wafa_metrics.dart` — Add `static const WafaMetrics light` with light-tuned `overlayShadow`.
+- `wafa_architect_ai/lib/core/theme/wafa_theme.dart` — Refactor into `buildWafaTheme({Brightness brightness = Brightness.dark})`, `buildWafaDarkTheme()`, and `buildWafaLightTheme()` (preserving `buildWafaTheme()` signature compatibility).
+- `wafa_architect_ai/lib/core/widgets/wafa_button.dart` — Ensure `WafaButtonVariant.primary` hover color adapts cleanly to both dark and light brightness.
+- `wafa_architect_ai/lib/core/constants/wafa_shortcuts.dart` — Add `ToggleThemeIntent` (`Cmd+Shift+L`).
+- `wafa_architect_ai/lib/main.dart` — Convert `WafaArchitectApp` to `ConsumerWidget`, passing `theme: buildWafaLightTheme()`, `darkTheme: buildWafaDarkTheme()`, and `themeMode: ref.watch(themeControllerProvider)`.
+- `wafa_architect_ai/lib/features/shell/presentation/title_bar.dart` — Add Sun/Moon quick theme toggle icon button (`WafaButtonVariant.icon`, tooltip + `Cmd+Shift+L`).
+- `wafa_architect_ai/lib/features/shell/presentation/settings_modal.dart` — Add `APPEARANCE` (`Dark` / `Light` / `System`) segmented selector and `Cmd+Shift+L` shortcut entry.
+- `wafa_architect_ai/lib/features/shell/presentation/wafa_shell_screen.dart` — Wire `ToggleThemeIntent`, Title Bar theme toggle callback, Command Palette `"Toggle Light / Dark Theme"` action, and Settings `themeMode` selection.
+- `wafa_architect_ai/DECISIONS.md` & `wafa_architect_ai/README.md` — Document light theme token palette and theme toggle shortcuts.
 
-## 5. Expected Outcome
-On startup, the app connects to `http://localhost:3333/api/health`, loads real workspaces from `GET /api/workspaces`, loads real file contents on click from `GET /api/workspaces/:project/file?path=...`, streams real LangGraph SSE events from `POST /api/chat/stream`, refreshes workspaces after each turn, and resets backend conversation memory via `POST /api/reset` — with zero hardcoded dummy sessions or dummy workspace files.
+## 5. Testing & Verification Plan
+- Unit tests: `ThemeController` default, toggle, explicit set, and `SharedPreferences` reload.
+- Widget tests: Title Bar button switches `Theme.of(context).brightness` between dark and light; Settings modal switches `Dark`/`Light`/`System`; Command Palette action toggles theme; full `WafaShellScreen` renders cleanly in Light mode with 0 overflows.
+- Verification gate: `flutter analyze` (0 issues), `flutter test`, and `flutter build macos --debug` + launch check.
+
+## 6. Expected Outcome
+Wafa Architect AI supports both its signature low-glare Dark theme and a cohesive warm-parchment Light theme with instant, persisted toggling from the Title Bar, Settings modal, Command Palette, and `Cmd+Shift+L`.

@@ -23,6 +23,7 @@ import '../../workspace/presentation/right_panel.dart';
 import '../../workspace/presentation/slide_over_inspector.dart';
 import '../application/layout_controller.dart';
 import '../application/state_preset_controller.dart';
+import '../application/theme_controller.dart';
 import '../domain/shell_models.dart';
 import 'command_palette_dialog.dart';
 import 'settings_modal.dart';
@@ -74,6 +75,12 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
     PaletteActionItem(
       id: 'open-settings',
       label: 'Open Settings & Shortcuts',
+    ),
+    PaletteActionItem(
+      id: 'toggle-theme',
+      label: 'Toggle Light / Dark Theme',
+      shortcut: 'Cmd+Shift+L',
+      description: 'Switch between Dark and Light studio themes',
     ),
   ];
 
@@ -288,8 +295,19 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
             setState(() => _stateSwitcherOpen = true);
           case 'open-settings':
             setState(() => _settingsOpen = true);
+          case 'toggle-theme':
+            _toggleTheme();
         }
     }
+  }
+
+  void _toggleTheme() {
+    final brightness = Theme.of(context).brightness;
+    ref.read(themeControllerProvider.notifier).toggle(brightness);
+    final nextLabel = brightness == Brightness.dark ? 'Light' : 'Dark';
+    ref
+        .read(toastControllerProvider.notifier)
+        .push('Switched to $nextLabel theme');
   }
 
   @override
@@ -429,6 +447,12 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
               return null;
             },
           ),
+          ToggleThemeIntent: CallbackAction<ToggleThemeIntent>(
+            onInvoke: (_) {
+              _toggleTheme();
+              return null;
+            },
+          ),
         },
         child: Focus(
           autofocus: true,
@@ -489,6 +513,9 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                       onNewSession: _createNewSession,
                       onOpenCommandPalette: () =>
                           setState(() => _commandPaletteOpen = true),
+                      isDarkMode:
+                          Theme.of(context).brightness == Brightness.dark,
+                      onToggleTheme: _toggleTheme,
                     ),
                     Expanded(
                       child: LayoutBuilder(
@@ -741,6 +768,13 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                 SettingsModal(
                   open: _settingsOpen,
                   modelContext: modelContext,
+                  themeMode: ref.watch(themeControllerProvider),
+                  onChangeThemeMode: (mode) {
+                    ref.read(themeControllerProvider.notifier).setMode(mode);
+                    final label =
+                        '${mode.name[0].toUpperCase()}${mode.name.substring(1)}';
+                    toastNotifier.push('Theme set to $label');
+                  },
                   onClose: () => setState(() => _settingsOpen = false),
                   onSave: (next) {
                     ref.read(modelContextProvider.notifier).update(next);

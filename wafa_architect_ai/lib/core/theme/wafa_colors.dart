@@ -54,6 +54,23 @@ class WafaColors extends ThemeExtension<WafaColors> {
     statusError: Color(0xFFD98B80),
   );
 
+  static const WafaColors light = WafaColors(
+    bgBase: Color(0xFFF6F5F1),
+    bgSurface: Color(0xFFECEAE4),
+    bgElevated: Color(0xFFFFFFFF),
+    bgHover: Color(0xFFE3E1DA),
+    bgSelected: Color(0xFFD9E3EE),
+    borderSubtle: Color(0xFFDAD7CE),
+    borderStrong: Color(0xFFB9B5AA),
+    textPrimary: Color(0xFF1A1D23),
+    textSecondary: Color(0xFF4F5460),
+    textMuted: Color(0xFF6B707C),
+    accentSky: Color(0xFF2B6CB0),
+    accentAmber: Color(0xFFB7791F),
+    statusSuccess: Color(0xFF27794B),
+    statusError: Color(0xFFB84237),
+  );
+
   /// Subtle tinted fill (14% opacity) for chips, badges, and status pills.
   Color tintFill(Color accent) => accent.withValues(alpha: 0.14);
 

@@ -29,3 +29,8 @@ This document tracks every technical decision and difference between the origina
 - **Pure-Dart Domain Cancellation**: `AgentRepository` in `domain/` accepts a pure-Dart `AgentCancellationToken` instead of `dio.CancelToken` so `domain/` and `presentation/` stay 100% free of `dio` imports; `SseAgentRepository` bridges it to `dio.CancelToken` inside `data/`.
 - **Single-File Endpoint Contract**: All unverified backend routes, request keys, and SSE field names are isolated in `lib/features/engine/data/engine_config.dart` with `TODO(confirm)` markers and `useMockEngine = true` by default.
 
+## 7. Light & Dark Theme Token Parity
+- **Warm Neutral Light Surface (`WafaColors.light`)**: Complements the warm dark stone palette (`#121418`/`#E4E1D8`) with warm off-white surfaces (`bg.base #F6F5F1`, `bg.surface #ECEAE4`, `bg.elevated #FFFFFF`, `bg.hover #E3E1DA`, `bg.selected #D9E3EE`) and deep ink text (`text.primary #1A1D23`, `text.secondary #4F5460`, `text.muted #6B707C`) plus WCAG-AA darkened accents (`accent.sky #2B6CB0`, `accent.amber #B7791F`, `status.success #27794B`, `status.error #B84237`) and softer `overlayShadow` (`WafaMetrics.light`).
+- **Persisted Theme Mode (`ThemeController`)**: `ThemeController` (`NotifierProvider<ThemeController, ThemeMode>`) stores `dark`/`light`/`system` in `SharedPreferences` (`wafa_architect_theme_mode_v1`), toggled via the Title Bar Sun/Moon button, Settings Appearance selector, Command Palette, or `Cmd+Shift+L`.
+- **Backward Compatibility**: `buildWafaTheme()` defaults to `Brightness.dark`, while `buildWafaDarkTheme()` and `buildWafaLightTheme()` feed `MaterialApp.darkTheme` and `MaterialApp.theme`.
+
