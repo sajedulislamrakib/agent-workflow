@@ -158,6 +158,7 @@ class _WafaTitleBarState extends State<WafaTitleBar> {
                       onCancel: _cancelEditing,
                     )
                   : _SessionTitleButton(
+                      key: const Key('title-bar-session-title'),
                       title: widget.sessionTitle,
                       style: typo.bodyMedium,
                       onTap: _startEditing,
@@ -256,6 +257,7 @@ class _TitleEditor extends StatelessWidget {
         ),
         alignment: Alignment.centerLeft,
         child: TextField(
+          key: const Key('title-bar-rename-field'),
           controller: controller,
           focusNode: focusNode,
           onSubmitted: (_) => onSubmit(),
@@ -273,6 +275,7 @@ class _TitleEditor extends StatelessWidget {
 
 class _SessionTitleButton extends StatefulWidget {
   const _SessionTitleButton({
+    super.key,
     required this.title,
     required this.style,
     required this.onTap,

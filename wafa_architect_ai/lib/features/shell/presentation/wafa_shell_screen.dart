@@ -7,6 +7,8 @@ import '../../../core/constants/layout_limits.dart';
 import '../../../core/constants/wafa_shortcuts.dart';
 import '../../../core/theme/wafa_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../sessions/application/sessions_controller.dart';
+import '../../sessions/presentation/sessions_sidebar.dart';
 import '../application/layout_controller.dart';
 import '../domain/shell_models.dart';
 import 'title_bar.dart';
@@ -22,7 +24,8 @@ class WafaShellScreen extends ConsumerStatefulWidget {
 
 class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
   late final MultiSplitViewController _splitController;
-  String _sessionTitle = 'Wafa Architect macOS Material 3 Shell';
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
   bool _engineConnected = true;
 
   @override
@@ -37,11 +40,12 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
   @override
   void dispose() {
     _splitController.dispose();
+    _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
   List<Area> _buildAreas(PersistedLayout layout, double availableWidth) {
-    // Guard minimum sizes if running inside a narrow test or viewport surface.
     final compactViewport = availableWidth < LayoutLimits.minWindowWidth;
     final leftMin = compactViewport ? 140.0 : LayoutLimits.leftMin;
     final rightMin = compactViewport ? 180.0 : LayoutLimits.rightMin;
@@ -94,6 +98,11 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
     }
   }
 
+  void _createNewSession() {
+    ref.read(sessionsControllerProvider.notifier).createNewSession();
+    ref.read(toastControllerProvider.notifier).push('Started a new session');
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.wafaColors;
@@ -101,7 +110,11 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
     final layout = ref.watch(layoutControllerProvider);
     final modelContext = ref.watch(modelContextProvider);
     final toasts = ref.watch(toastControllerProvider);
+    final sessionsState = ref.watch(sessionsControllerProvider);
+    final activeSession = sessionsState.activeSession;
+
     final layoutNotifier = ref.read(layoutControllerProvider.notifier);
+    final sessionsNotifier = ref.read(sessionsControllerProvider.notifier);
     final toastNotifier = ref.read(toastControllerProvider.notifier);
 
     return Shortcuts(
@@ -110,8 +123,7 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
         actions: {
           NewSessionIntent: CallbackAction<NewSessionIntent>(
             onInvoke: (_) {
-              setState(() => _sessionTitle = 'Untitled Architecture Session');
-              toastNotifier.push('Started a new session');
+              _createNewSession();
               return null;
             },
           ),
@@ -137,6 +149,9 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
           FocusSearchIntent: CallbackAction<FocusSearchIntent>(
             onInvoke: (_) {
               layoutNotifier.setSidebarOpen(true);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _searchFocusNode.requestFocus();
+              });
               return null;
             },
           ),
@@ -159,9 +174,12 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                 Column(
                   children: [
                     WafaTitleBar(
-                      sessionTitle: _sessionTitle,
-                      onRenameSession: (next) =>
-                          setState(() => _sessionTitle = next),
+                      sessionTitle: activeSession?.title ?? 'New Session',
+                      onRenameSession: (next) {
+                        if (activeSession != null) {
+                          sessionsNotifier.renameSession(activeSession.id, next);
+                        }
+                      },
                       engineConnected: _engineConnected,
                       onRetryEngine: () {
                         setState(() => _engineConnected = true);
@@ -181,12 +199,7 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                       onToggleSidebar: layoutNotifier.toggleSidebar,
                       explorerOpen: layout.rightOpen,
                       onToggleExplorer: layoutNotifier.toggleExplorer,
-                      onNewSession: () {
-                        setState(
-                          () => _sessionTitle = 'Untitled Architecture Session',
-                        );
-                        toastNotifier.push('Started a new session');
-                      },
+                      onNewSession: _createNewSession,
                       onOpenCommandPalette: () {
                         toastNotifier.push(
                           'Command Palette (Cmd+K) ready in Phase 7',
@@ -216,12 +229,35 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                               onDividerDragEnd: (_) => _persistSplitSizes(),
                               builder: (context, area) {
                                 return switch (area.id) {
-                                  'sidebar' => const _PanePlaceholder(
-                                      key: Key('pane-sidebar'),
-                                      title: 'Sessions Sidebar',
-                                      subtitle: 'Phase 4',
-                                      icon: LucideIcons.messageSquare,
-                                      isSurface: true,
+                                  'sidebar' => SessionsSidebar(
+                                      key: const Key('pane-sidebar'),
+                                      sessions: sessionsState.sessions,
+                                      activeSessionId: activeSession?.id,
+                                      searchController: _searchController,
+                                      searchFocusNode: _searchFocusNode,
+                                      searchQuery: sessionsState.searchQuery,
+                                      onSearchChanged:
+                                          sessionsNotifier.setSearchQuery,
+                                      onSelectSession:
+                                          sessionsNotifier.selectSession,
+                                      onNewSession: _createNewSession,
+                                      onTogglePin: sessionsNotifier.togglePin,
+                                      onRenameSession:
+                                          sessionsNotifier.renameSession,
+                                      onDeleteSession: (id) {
+                                        sessionsNotifier.deleteSession(id);
+                                        toastNotifier.push('Session deleted');
+                                      },
+                                      onOpenSettings: () {
+                                        toastNotifier.push(
+                                          'Settings modal ready in Phase 7',
+                                        );
+                                      },
+                                      onToggleStateSwitcher: () {
+                                        toastNotifier.push(
+                                          'State switcher ready in Phase 7',
+                                        );
+                                      },
                                     ),
                                   'explorer' => const _PanePlaceholder(
                                       key: Key('pane-explorer'),

@@ -1,0 +1,209 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../chat/domain/chat_models.dart';
+import '../data/mock_session_repository.dart';
+import '../domain/session_models.dart';
+import '../domain/session_repository.dart';
+
+final sessionRepositoryProvider = Provider<SessionRepository>((ref) {
+  return const MockSessionRepository();
+});
+
+@immutable
+class SessionsState {
+  const SessionsState({
+    required this.sessions,
+    required this.activeSessionId,
+    this.searchQuery = '',
+  });
+
+  final List<SessionItem> sessions;
+  final String? activeSessionId;
+  final String searchQuery;
+
+  SessionItem? get activeSession {
+    if (sessions.isEmpty) return null;
+    if (activeSessionId == null) return sessions.first;
+    for (final s in sessions) {
+      if (s.id == activeSessionId) return s;
+    }
+    return sessions.first;
+  }
+
+  SessionsState copyWith({
+    List<SessionItem>? sessions,
+    String? activeSessionId,
+    bool clearActiveId = false,
+    String? searchQuery,
+  }) {
+    return SessionsState(
+      sessions: sessions ?? this.sessions,
+      activeSessionId:
+          clearActiveId ? null : (activeSessionId ?? this.activeSessionId),
+      searchQuery: searchQuery ?? this.searchQuery,
+    );
+  }
+}
+
+final sessionsControllerProvider =
+    NotifierProvider<SessionsController, SessionsState>(SessionsController.new);
+
+class SessionsController extends Notifier<SessionsState> {
+  @override
+  SessionsState build() {
+    final repo = ref.watch(sessionRepositoryProvider);
+    final initial = repo.loadInitialSessions();
+    return SessionsState(
+      sessions: initial,
+      activeSessionId: initial.isNotEmpty ? initial.first.id : null,
+    );
+  }
+
+  void selectSession(String id) {
+    state = state.copyWith(activeSessionId: id);
+  }
+
+  void setSearchQuery(String query) {
+    state = state.copyWith(searchQuery: query);
+  }
+
+  String createNewSession({
+    String workspaceId = 'ws-wafa-architect',
+    String? title,
+  }) {
+    final id = 'sess-${DateTime.now().microsecondsSinceEpoch}';
+    final session = SessionItem(
+      id: id,
+      title: title ?? 'Untitled Architecture Session',
+      updatedAt: DateTime.now(),
+      displayTime: 'Just now',
+      stack: 'Flutter',
+      workspaceId: workspaceId,
+      messages: const [],
+    );
+    state = state.copyWith(
+      sessions: [session, ...state.sessions],
+      activeSessionId: id,
+    );
+    return id;
+  }
+
+  void renameSession(String id, String nextTitle) {
+    final cleaned = nextTitle.trim();
+    if (cleaned.isEmpty) return;
+    state = state.copyWith(
+      sessions: [
+        for (final s in state.sessions)
+          if (s.id == id) s.copyWith(title: cleaned) else s,
+      ],
+    );
+  }
+
+  void togglePin(String id) {
+    state = state.copyWith(
+      sessions: [
+        for (final s in state.sessions)
+          if (s.id == id) s.copyWith(pinned: !s.pinned) else s,
+      ],
+    );
+  }
+
+  void deleteSession(String id) {
+    final next =
+        state.sessions.where((s) => s.id != id).toList(growable: false);
+    final nextActive = state.activeSessionId == id
+        ? (next.isNotEmpty ? next.first.id : null)
+        : state.activeSessionId;
+    state = state.copyWith(
+      sessions: next,
+      activeSessionId: nextActive,
+      clearActiveId: nextActive == null,
+    );
+  }
+
+  void appendMessages(
+    String sessionId,
+    List<ChatMessage> newMessages, {
+    String? deriveTitleFromPrompt,
+  }) {
+    state = state.copyWith(
+      sessions: [
+        for (final s in state.sessions)
+          if (s.id == sessionId)
+            s.copyWith(
+              title: (deriveTitleFromPrompt != null &&
+                      s.title == 'Untitled Architecture Session')
+                  ? deriveTitleFromPrompt
+                  : s.title,
+              updatedAt: DateTime.now(),
+              displayTime: 'Just now',
+              messages: [...s.messages, ...newMessages],
+            )
+          else
+            s,
+      ],
+    );
+  }
+
+  void updateMessage(
+    String sessionId,
+    String messageId,
+    ChatMessage Function(ChatMessage current) updater,
+  ) {
+    state = state.copyWith(
+      sessions: [
+        for (final s in state.sessions)
+          if (s.id == sessionId)
+            s.copyWith(
+              messages: [
+                for (final m in s.messages)
+                  if (m.id == messageId) updater(m) else m,
+              ],
+            )
+          else
+            s,
+      ],
+    );
+  }
+
+  void updateBlueprint(
+    String blueprintId,
+    BlueprintData Function(BlueprintData current) updater,
+  ) {
+    state = state.copyWith(
+      sessions: [
+        for (final s in state.sessions)
+          s.copyWith(
+            messages: [
+              for (final m in s.messages)
+                if (m.blueprint?.id == blueprintId)
+                  m.copyWith(blueprint: updater(m.blueprint!))
+                else
+                  m,
+            ],
+          ),
+      ],
+    );
+  }
+
+  void replaceBlueprintInFirstSession(BlueprintData blueprint) {
+    if (state.sessions.isEmpty) return;
+    final first = state.sessions.first;
+    state = state.copyWith(
+      activeSessionId: first.id,
+      sessions: [
+        for (final s in state.sessions)
+          if (s.id == first.id)
+            s.copyWith(
+              messages: [
+                for (final m in s.messages)
+                  if (m.blueprint != null) m.copyWith(blueprint: blueprint) else m,
+              ],
+            )
+          else
+            s,
+      ],
+    );
+  }
+}

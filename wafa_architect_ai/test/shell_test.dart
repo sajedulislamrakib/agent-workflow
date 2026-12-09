@@ -68,12 +68,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Wafa Architect macOS Material 3 Shell'));
+    await tester.tap(find.byKey(const Key('title-bar-session-title')));
     await tester.pump();
-    await tester.enterText(find.byType(TextField), 'Custom Renamed Session');
+    await tester.enterText(
+      find.byKey(const Key('title-bar-rename-field')),
+      'Custom Renamed Session',
+    );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
-    expect(find.text('Custom Renamed Session'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('title-bar-session-title')),
+        matching: find.text('Custom Renamed Session'),
+      ),
+      findsOneWidget,
+    );
   });
 }
