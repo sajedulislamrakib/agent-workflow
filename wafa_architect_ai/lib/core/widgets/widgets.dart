@@ -1,6 +1,7 @@
 export 'wafa_avatar_mark.dart';
 export 'wafa_button.dart';
 export 'wafa_chip.dart';
+export 'wafa_code_block.dart';
 export 'wafa_empty_state.dart';
 export 'wafa_search_field.dart';
 export 'wafa_skeleton.dart';

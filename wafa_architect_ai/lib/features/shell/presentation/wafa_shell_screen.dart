@@ -7,6 +7,9 @@ import '../../../core/constants/layout_limits.dart';
 import '../../../core/constants/wafa_shortcuts.dart';
 import '../../../core/theme/wafa_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../chat/application/chat_controller.dart';
+import '../../chat/domain/chat_models.dart';
+import '../../chat/presentation/chat_canvas.dart';
 import '../../sessions/application/sessions_controller.dart';
 import '../../sessions/presentation/sessions_sidebar.dart';
 import '../application/layout_controller.dart';
@@ -111,10 +114,13 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
     final modelContext = ref.watch(modelContextProvider);
     final toasts = ref.watch(toastControllerProvider);
     final sessionsState = ref.watch(sessionsControllerProvider);
+    final chatStreamState = ref.watch(chatControllerProvider);
     final activeSession = sessionsState.activeSession;
+    final activeMessages = activeSession?.messages ?? const <ChatMessage>[];
 
     final layoutNotifier = ref.read(layoutControllerProvider.notifier);
     final sessionsNotifier = ref.read(sessionsControllerProvider.notifier);
+    final chatNotifier = ref.read(chatControllerProvider.notifier);
     final toastNotifier = ref.read(toastControllerProvider.notifier);
 
     return Shortcuts(
@@ -156,10 +162,25 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
             },
           ),
           ApproveBlueprintIntent: CallbackAction<ApproveBlueprintIntent>(
-            onInvoke: (_) => null,
+            onInvoke: (_) {
+              for (final m in activeMessages) {
+                final bp = m.blueprint;
+                if (bp != null &&
+                    bp.status == BlueprintStatus.awaitingApproval) {
+                  chatNotifier.approveBlueprint(bp.id);
+                  break;
+                }
+              }
+              return null;
+            },
           ),
           StopGenerationIntent: CallbackAction<StopGenerationIntent>(
-            onInvoke: (_) => null,
+            onInvoke: (_) {
+              if (chatStreamState.isStreaming) {
+                chatNotifier.stopGeneration();
+              }
+              return null;
+            },
           ),
           CopyActiveFileIntent: CallbackAction<CopyActiveFileIntent>(
             onInvoke: (_) => null,
@@ -266,12 +287,56 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                       icon: LucideIcons.folderTree,
                                       isSurface: true,
                                     ),
-                                  _ => const _PanePlaceholder(
-                                      key: Key('pane-canvas'),
-                                      title: 'Conversational Canvas',
-                                      subtitle: 'Phase 5',
-                                      icon: LucideIcons.sparkles,
-                                      isSurface: false,
+                                  _ => ChatCanvas(
+                                      key: const Key('pane-canvas'),
+                                      messages: activeMessages,
+                                      isStreaming: chatStreamState.isStreaming,
+                                      isLoading: false,
+                                      engineConnected: _engineConnected,
+                                      endpoint: modelContext.endpoint,
+                                      activeWorkspaceId:
+                                          activeSession?.workspaceId ??
+                                              'ws-wafa-architect',
+                                      activeWorkspaceName: 'wafa_architect_ai',
+                                      attachableFilePaths: const [
+                                        'lib/core/theme/wafa_theme.dart',
+                                        'lib/features/engine/domain/agent_event.dart',
+                                        'pubspec.yaml',
+                                      ],
+                                      onSendPrompt: (prompt, ctx) {
+                                        chatNotifier.sendPrompt(
+                                          prompt,
+                                          ctx,
+                                          activeWorkspaceId:
+                                              activeSession?.workspaceId ??
+                                                  'ws-wafa-architect',
+                                        );
+                                      },
+                                      onStopGeneration:
+                                          chatNotifier.stopGeneration,
+                                      onApproveBlueprint:
+                                          chatNotifier.approveBlueprint,
+                                      onRequestRevision:
+                                          chatNotifier.requestRevision,
+                                      onCopyPlan: chatNotifier.copyPlan,
+                                      onOpenFile: (wsId, path) {
+                                        toastNotifier.push(
+                                          'Open $path (Inspector wired in Phase 6)',
+                                        );
+                                      },
+                                      onRetryTool: (_) {
+                                        toastNotifier.push(
+                                          'Tool retried',
+                                          WafaToastTone.success,
+                                        );
+                                      },
+                                      onRetryEngine: () {
+                                        setState(() => _engineConnected = true);
+                                      },
+                                      onToast: (msg) => toastNotifier.push(
+                                        msg,
+                                        WafaToastTone.success,
+                                      ),
                                     ),
                                 };
                               },
