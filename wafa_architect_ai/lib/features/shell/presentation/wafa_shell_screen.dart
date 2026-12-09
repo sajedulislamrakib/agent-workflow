@@ -150,9 +150,12 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
   void _createNewSession() {
     ref.read(statePresetProvider.notifier).select(AppStatePreset.idle);
     final wsId = ref.read(workspaceControllerProvider).activeWorkspaceId;
-    ref
+    final newId = ref
         .read(sessionsControllerProvider.notifier)
         .createNewSession(workspaceId: wsId);
+    unawaited(
+      ref.read(agentRepositoryProvider).resetSession(sessionId: newId),
+    );
     ref.read(toastControllerProvider.notifier).push('Started a new session');
   }
 
@@ -531,6 +534,11 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                           sessionsNotifier.renameSession,
                                       onDeleteSession: (id) {
                                         sessionsNotifier.deleteSession(id);
+                                        unawaited(
+                                          ref
+                                              .read(agentRepositoryProvider)
+                                              .resetSession(sessionId: id),
+                                        );
                                         toastNotifier.push('Session deleted');
                                       },
                                       onOpenSettings: () =>

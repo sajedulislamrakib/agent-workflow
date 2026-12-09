@@ -4,8 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wafa_architect_ai/core/theme/wafa_theme.dart';
+import 'package:wafa_architect_ai/features/engine/application/engine_controller.dart';
+import 'package:wafa_architect_ai/features/engine/data/mock_agent_repository.dart';
+import 'package:wafa_architect_ai/features/sessions/application/sessions_controller.dart';
+import 'package:wafa_architect_ai/features/sessions/data/mock_session_repository.dart';
 import 'package:wafa_architect_ai/features/shell/application/layout_controller.dart';
 import 'package:wafa_architect_ai/features/shell/presentation/wafa_shell_screen.dart';
+import 'package:wafa_architect_ai/features/workspace/application/workspace_controller.dart';
+import 'package:wafa_architect_ai/features/workspace/data/mock_workspace_repository.dart';
 
 void main() {
   testWidgets('Shell toggles left/right panes via buttons and Cmd+B / Cmd+\\',
@@ -20,7 +26,16 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          agentRepositoryProvider.overrideWithValue(const MockAgentRepository()),
+          workspaceRepositoryProvider.overrideWithValue(
+            const MockWorkspaceRepository(),
+          ),
+          sessionRepositoryProvider.overrideWithValue(
+            const MockSessionRepository(),
+          ),
+        ],
         child: MaterialApp(
           theme: buildWafaTheme(),
           home: const WafaShellScreen(),
@@ -32,19 +47,16 @@ void main() {
     expect(find.byKey(const Key('pane-sidebar')), findsOneWidget);
     expect(find.byKey(const Key('pane-explorer')), findsOneWidget);
 
-    // Toggle sidebar off via button
     await tester.tap(find.bySemanticsLabel('Hide Sidebar'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pane-sidebar')), findsNothing);
 
-    // Toggle sidebar back on via Cmd+B
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pane-sidebar')), findsOneWidget);
 
-    // Toggle explorer off via Cmd+\
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.backslash);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
@@ -60,6 +72,15 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          agentRepositoryProvider.overrideWithValue(const MockAgentRepository()),
+          workspaceRepositoryProvider.overrideWithValue(
+            const MockWorkspaceRepository(),
+          ),
+          sessionRepositoryProvider.overrideWithValue(
+            const MockSessionRepository(),
+          ),
+        ],
         child: MaterialApp(
           theme: buildWafaTheme(),
           home: const WafaShellScreen(),

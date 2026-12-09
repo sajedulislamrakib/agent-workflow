@@ -165,6 +165,7 @@ abstract final class WorkspaceTreeUtils {
     String content,
     String language, {
     FileStatusFlag statusFlag = FileStatusFlag.added,
+    bool deferContent = false,
   }) {
     final cleanPath = filePath.replaceFirst(RegExp(r'^/+'), '');
     final segments =
@@ -184,7 +185,7 @@ abstract final class WorkspaceTreeUtils {
           path: currentPath,
           type: FileNodeType.file,
           language: language,
-          content: content,
+          content: deferContent ? null : content,
           statusFlag: statusFlag,
         );
         if (existingIdx >= 0) {

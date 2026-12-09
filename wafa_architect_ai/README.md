@@ -27,11 +27,7 @@ cd wafa_architect_ai
 flutter build macos
 ```
 
-## How to Switch from Mock to the Real Engine
-1. Open [`lib/features/engine/data/engine_config.dart`](lib/features/engine/data/engine_config.dart).
-2. Verify all `TODO(confirm)` endpoint paths (`/health`, `/api/agent/stream`, `/api/agent/blueprint/approve`, `/api/agent/blueprint/revise`), request payload keys, and SSE `event:` / `data:` field names against your Node.js + LangGraph backend.
-3. Flip the single switch:
-   ```dart
-   static const bool useMockEngine = false;
-   ```
-4. Ensure your backend is running at `http://localhost:3333` (or update the endpoint inside the app's **Settings** modal) and relaunch the app. `EngineController` will poll `/health` automatically, surface `"Engine offline"` with auto-retry if unreachable, and stream live `AgentEvent` frames via `SseAgentRepository` (`Dio`).
+## How to Switch Between Real Engine and Mock Mode
+- **Single Source of Truth for Endpoints:** All backend routes, timeouts, JSON keys, and SSE event types live in [`lib/core/network/api_endpoints.dart`](lib/core/network/api_endpoints.dart).
+- **Live Backend Mode (Default):** `EngineConfig.useMockEngine` in [`lib/features/engine/data/engine_config.dart`](lib/features/engine/data/engine_config.dart) is set to `false`. The app connects to `http://localhost:3333` (`GET /api/health`, `POST /api/chat/stream`, `POST /api/reset`, `GET /api/workspaces`, `GET /api/workspaces/:project/file`).
+- **Offline Mock Mode:** To run without a local backend server, set `EngineConfig.useMockEngine = true` in `engine_config.dart` (or override `agentRepositoryProvider` / `workspaceRepositoryProvider` / `sessionRepositoryProvider` in tests).

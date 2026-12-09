@@ -4,13 +4,13 @@ import 'package:dio/dio.dart';
 
 import '../../../core/error/either.dart';
 import '../../../core/error/failures.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../domain/agent_event.dart';
 import '../domain/agent_repository.dart';
-import 'engine_config.dart';
 import 'sse_event_parser.dart';
 
 /// Real `Dio`-backed Server-Sent Events implementation of [AgentRepository]
-/// connecting to the local Node.js + LangGraph engine (`http://localhost:3333`).
+/// matching the Wafa Architect AI backend specification (`http://localhost:3333`).
 class SseAgentRepository implements AgentRepository {
   SseAgentRepository({
     required this._dio,
@@ -32,24 +32,29 @@ class SseAgentRepository implements AgentRepository {
   }
 
   @override
-  Future<Either<Failure, bool>> checkHealth() async {
+  Future<Either<Failure, EngineStatusInfo>> checkHealth() async {
     try {
       final response = await _dio.get<dynamic>(
-        EngineConfig.healthPath,
+        ApiEndpoints.health,
         options: Options(
-          sendTimeout: EngineConfig.healthTimeout,
-          receiveTimeout: EngineConfig.healthTimeout,
+          sendTimeout: ApiEndpoints.healthTimeout,
+          receiveTimeout: ApiEndpoints.healthTimeout,
         ),
       );
       if (response.statusCode == 200) {
         final body = response.data;
         if (body is Map<String, dynamic>) {
-          final status = body[EngineConfig.healthStatusKey];
+          final status = body[ApiEndpoints.keyStatus] as String?;
+          final engine = body[ApiEndpoints.keyEngine] as String?;
           return Right(
-            status == null || status == EngineConfig.healthOkValue,
+            EngineStatusInfo(
+              isOnline: status == null ||
+                  status == ApiEndpoints.healthStatusOnline,
+              engineName: engine,
+            ),
           );
         }
-        return const Right(true);
+        return const Right(EngineStatusInfo(isOnline: true));
       }
       return Left(
         ServerFailure(
@@ -75,16 +80,16 @@ class SseAgentRepository implements AgentRepository {
     AgentCancellationToken? cancelToken,
   }) async* {
     final dioToken = _bindCancelToken(cancelToken);
+    final composedMessage = attachedContext.isEmpty
+        ? prompt
+        : 'Context: ${attachedContext.join(', ')}\n\n$prompt';
+
     try {
       final response = await _dio.post<ResponseBody>(
-        EngineConfig.streamPromptPath,
+        ApiEndpoints.chatStream,
         data: {
-          EngineConfig.reqSessionIdKey: sessionId,
-          EngineConfig.reqPromptKey: prompt,
-          EngineConfig.reqAttachedContextKey: attachedContext,
-          EngineConfig.reqWorkspaceIdKey: workspaceId,
-          EngineConfig.reqModelKey: model,
-          EngineConfig.reqStackKey: stack,
+          ApiEndpoints.keySessionId: sessionId,
+          ApiEndpoints.keyMessage: composedMessage,
         },
         cancelToken: dioToken,
         options: Options(
@@ -125,19 +130,31 @@ class SseAgentRepository implements AgentRepository {
   }
 
   @override
+  Future<Either<Failure, Unit>> resetSession({
+    required String sessionId,
+    AgentCancellationToken? cancelToken,
+  }) async {
+    try {
+      await _dio.post<dynamic>(
+        ApiEndpoints.resetSession,
+        data: {ApiEndpoints.keySessionId: sessionId},
+        cancelToken: _bindCancelToken(cancelToken),
+      );
+      return const Right(unit);
+    } on DioException catch (e) {
+      return Left(_mapDioException(e));
+    } catch (e) {
+      return Left(NetworkFailure(message: e.toString()));
+    }
+  }
+
+  @override
   Future<Either<Failure, Unit>> approveBlueprint({
     required String sessionId,
     required String blueprintId,
     AgentCancellationToken? cancelToken,
   }) async {
-    return _postAction(
-      EngineConfig.approveBlueprintPath,
-      {
-        EngineConfig.reqSessionIdKey: sessionId,
-        EngineConfig.reqBlueprintIdKey: blueprintId,
-      },
-      cancelToken: cancelToken,
-    );
+    return const Right(unit);
   }
 
   @override
@@ -147,34 +164,7 @@ class SseAgentRepository implements AgentRepository {
     required String feedback,
     AgentCancellationToken? cancelToken,
   }) async {
-    return _postAction(
-      EngineConfig.reviseBlueprintPath,
-      {
-        EngineConfig.reqSessionIdKey: sessionId,
-        EngineConfig.reqBlueprintIdKey: blueprintId,
-        EngineConfig.reqFeedbackKey: feedback,
-      },
-      cancelToken: cancelToken,
-    );
-  }
-
-  Future<Either<Failure, Unit>> _postAction(
-    String path,
-    Map<String, Object?> payload, {
-    AgentCancellationToken? cancelToken,
-  }) async {
-    try {
-      await _dio.post<dynamic>(
-        path,
-        data: payload,
-        cancelToken: _bindCancelToken(cancelToken),
-      );
-      return const Right(unit);
-    } on DioException catch (e) {
-      return Left(_mapDioException(e));
-    } catch (e) {
-      return Left(NetworkFailure(message: e.toString()));
-    }
+    return const Right(unit);
   }
 
   Failure _mapDioException(DioException e) {

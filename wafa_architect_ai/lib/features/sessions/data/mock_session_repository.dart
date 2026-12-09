@@ -126,6 +126,9 @@ class MockSessionRepository implements SessionRepository {
   const MockSessionRepository();
 
   @override
+  Future<void> saveSessions(List<SessionItem> sessions) async {}
+
+  @override
   List<SessionItem> loadInitialSessions() {
     final now = DateTime.now();
     final todayMorning = DateTime(now.year, now.month, now.day, 9, 42);

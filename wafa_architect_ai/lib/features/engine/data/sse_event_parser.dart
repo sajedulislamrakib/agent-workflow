@@ -1,12 +1,13 @@
 import 'dart:convert';
 
-import '../../chat/domain/chat_models.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../domain/agent_event.dart';
 import '../domain/tool_activity.dart';
-import 'engine_config.dart';
 
 /// Incremental Server-Sent Events (SSE) parser translating UTF-8 byte chunks
 /// from Dio `ResponseBody.stream` into strongly typed [AgentEvent] items.
+///
+/// Protocol: each `data:` line contains JSON `{ "type": string, "data": any }`.
 class SseEventParser {
   const SseEventParser();
 
@@ -26,9 +27,8 @@ class SseEventParser {
           final eventName = currentEvent;
           currentEvent = null;
 
-          if (eventName == EngineConfig.eventDone) {
-            return;
-          }
+          if (_isDoneFrame(eventName, rawData)) return;
+
           final parsed = parseFrame(eventName, rawData);
           if (parsed != null) {
             yield parsed;
@@ -39,7 +39,6 @@ class SseEventParser {
         continue;
       }
 
-      // Ignore SSE comment / heartbeat frames such as `: keep-alive`.
       if (line.startsWith(':')) continue;
 
       if (line.startsWith('event:')) {
@@ -52,13 +51,29 @@ class SseEventParser {
       }
     }
 
-    // Flush trailing frame if stream closed without a trailing blank line.
-    if (dataBuffer.isNotEmpty && currentEvent != EngineConfig.eventDone) {
-      final parsed = parseFrame(currentEvent, dataBuffer.toString().trimRight());
-      if (parsed != null) {
-        yield parsed;
+    if (dataBuffer.isNotEmpty) {
+      final rawData = dataBuffer.toString().trimRight();
+      if (!_isDoneFrame(currentEvent, rawData)) {
+        final parsed = parseFrame(currentEvent, rawData);
+        if (parsed != null) {
+          yield parsed;
+        }
       }
     }
+  }
+
+  bool _isDoneFrame(String? eventName, String rawData) {
+    if (eventName == ApiEndpoints.sseEventDone || rawData == '[DONE]') {
+      return true;
+    }
+    try {
+      final decoded = jsonDecode(rawData);
+      if (decoded is Map<String, dynamic> &&
+          decoded[ApiEndpoints.sseTypeKey] == ApiEndpoints.sseEventDone) {
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   AgentEvent? parseFrame(String? eventName, String rawData) {
@@ -88,76 +103,52 @@ class SseEventParser {
     String? eventName,
     Map<String, dynamic> json,
   ) {
-    final resolvedType = eventName ?? (json['type'] as String?);
-    final ts = _parseTimestamp(json[EngineConfig.fieldTimestamp]);
+    final type =
+        (json[ApiEndpoints.sseTypeKey] as String?) ?? eventName ?? '';
+    final payload = json[ApiEndpoints.sseDataKey];
+    final now = DateTime.now();
 
-    switch (resolvedType) {
-      case EngineConfig.eventThinking:
-        return AgentThinkingEvent(
-          message: (json[EngineConfig.fieldMessage] as String?) ?? 'Thinking...',
-          timestamp: ts,
-        );
-
-      case EngineConfig.eventToolStart:
-        final toolRaw = json[EngineConfig.fieldTool];
-        final toolMap = toolRaw is Map<String, dynamic> ? toolRaw : json;
+    switch (type) {
+      case ApiEndpoints.sseEventToolStart:
+        final map = payload is Map<String, dynamic> ? payload : json;
         return AgentToolStartEvent(
-          tool: _parseToolActivity(toolMap),
-          timestamp: ts,
+          tool: _parseToolStart(map),
+          timestamp: now,
         );
 
-      case EngineConfig.eventToolEnd:
-        final statusStr =
-            (json[EngineConfig.fieldStatus] as String?) ?? 'done';
+      case ApiEndpoints.sseEventToolEnd:
+        final map = payload is Map<String, dynamic> ? payload : json;
+        final name =
+            (map[ApiEndpoints.sseToolNameKey] as String?) ?? 'unknown_tool';
         return AgentToolEndEvent(
-          toolId: (json[EngineConfig.fieldToolId] as String?) ??
-              (json[EngineConfig.fieldId] as String?) ??
-              '',
-          status:
-              statusStr == 'failed' ? ToolStatus.failed : ToolStatus.done,
-          durationLabel:
-              (json[EngineConfig.fieldDurationLabel] as String?) ?? '',
-          errorDetails: json[EngineConfig.fieldErrorDetails] as String?,
-          timestamp: ts,
+          toolId: name,
+          status: ToolStatus.done,
+          durationLabel: '',
+          timestamp: now,
         );
 
-      case EngineConfig.eventToken:
-        return AgentTokenEvent(
-          delta: (json[EngineConfig.fieldDelta] as String?) ?? '',
-          timestamp: ts,
-        );
+      case ApiEndpoints.sseEventMessage:
+        final text = payload is String
+            ? payload
+            : (json[ApiEndpoints.keyMessage] as String?) ??
+                payload?.toString() ??
+                '';
+        return AgentTokenEvent(delta: text, timestamp: now);
 
-      case EngineConfig.eventBlueprint:
-        final bpRaw = json[EngineConfig.fieldBlueprint];
-        final bpMap = bpRaw is Map<String, dynamic> ? bpRaw : json;
-        return AgentBlueprintEvent(
-          blueprint: _parseBlueprint(bpMap),
-          timestamp: ts,
-        );
-
-      case EngineConfig.eventFileWritten:
-        return AgentFileWrittenEvent(
-          workspaceId:
-              (json[EngineConfig.fieldWorkspaceId] as String?) ??
-                  'ws-wafa-architect',
-          path: (json[EngineConfig.fieldPath] as String?) ??
-              (json[EngineConfig.fieldFilePath] as String?) ??
-              '',
-          content: (json[EngineConfig.fieldContent] as String?) ?? '',
-          language: (json[EngineConfig.fieldLanguage] as String?) ?? 'dart',
-          timestamp: ts,
-        );
-
-      case EngineConfig.eventError:
+      case ApiEndpoints.sseEventError:
+        final errorText = payload is String
+            ? payload
+            : (json[ApiEndpoints.keyError] as String?) ??
+                payload?.toString() ??
+                'Agent execution error';
         return AgentErrorEvent(
-          code: (json[EngineConfig.fieldCode] as String?) ?? 'ENGINE_ERROR',
-          message: (json[EngineConfig.fieldMessage] as String?) ??
-              'Unknown engine error',
-          recoverable: (json[EngineConfig.fieldRecoverable] as bool?) ?? true,
-          timestamp: ts,
+          code: 'AGENT_ERROR',
+          message: errorText,
+          recoverable: true,
+          timestamp: now,
         );
 
-      case EngineConfig.eventDone:
+      case ApiEndpoints.sseEventDone:
         return null;
 
       default:
@@ -165,95 +156,73 @@ class SseEventParser {
     }
   }
 
-  DateTime _parseTimestamp(Object? raw) {
-    if (raw is int) {
-      return DateTime.fromMillisecondsSinceEpoch(raw);
-    }
-    if (raw is String) {
-      return DateTime.tryParse(raw) ?? DateTime.now();
-    }
-    return DateTime.now();
-  }
+  ToolActivity _parseToolStart(Map<String, dynamic> map) {
+    final name = (map[ApiEndpoints.sseToolNameKey] as String?) ?? 'tool';
+    final rawArgs = map[ApiEndpoints.sseToolArgsKey];
+    final args = rawArgs is Map<String, dynamic> ? rawArgs : const <String, dynamic>{};
 
-  ToolActivity _parseToolActivity(Map<String, dynamic> map) {
-    final kindName = (map[EngineConfig.fieldKind] as String?) ?? 'read';
-    final kind = ToolKind.values.firstWhere(
-      (k) => k.name == kindName,
-      orElse: () => ToolKind.read,
-    );
-    final statusName = (map[EngineConfig.fieldStatus] as String?) ?? 'running';
-    final status = ToolStatus.values.firstWhere(
-      (s) => s.name == statusName,
-      orElse: () => ToolStatus.running,
-    );
+    final kind = _mapToolKind(name);
+    final label = _formatToolLabel(name, args);
+    final filePath =
+        (args['path'] as String?) ?? (args['filePath'] as String?);
+    final workspaceId =
+        (args['project'] as String?) ?? (args['workspaceId'] as String?);
 
     return ToolActivity(
-      id: (map[EngineConfig.fieldId] as String?) ??
-          (map[EngineConfig.fieldToolId] as String?) ??
-          'tool-${DateTime.now().microsecondsSinceEpoch}',
+      id: name,
       kind: kind,
-      label: (map[EngineConfig.fieldLabel] as String?) ?? 'Running tool',
-      status: status,
-      durationLabel: map[EngineConfig.fieldDurationLabel] as String?,
-      filePath: map[EngineConfig.fieldFilePath] as String?,
-      workspaceId: map[EngineConfig.fieldWorkspaceId] as String?,
-      errorDetails: map[EngineConfig.fieldErrorDetails] as String?,
+      label: label,
+      status: ToolStatus.running,
+      filePath: filePath,
+      workspaceId: workspaceId,
     );
   }
 
-  BlueprintData _parseBlueprint(Map<String, dynamic> map) {
-    final statusRaw = (map[EngineConfig.fieldStatus] as String?) ?? '';
-    final status = BlueprintStatus.values.firstWhere(
-      (s) =>
-          s.label.toLowerCase() == statusRaw.toLowerCase() ||
-          s.name.toLowerCase() == statusRaw.toLowerCase(),
-      orElse: () => BlueprintStatus.awaitingApproval,
-    );
-
-    final phasesRaw = map[EngineConfig.fieldPhases] as List<dynamic>? ?? const [];
-    final phases = <BlueprintPhase>[
-      for (final rawPhase in phasesRaw)
-        if (rawPhase is Map<String, dynamic>) _parsePhase(rawPhase),
-    ];
-
-    final stackRaw = map[EngineConfig.fieldStack] as List<dynamic>? ?? const [];
-
-    return BlueprintData(
-      id: (map[EngineConfig.fieldId] as String?) ??
-          'bp-${DateTime.now().millisecondsSinceEpoch}',
-      projectName: (map[EngineConfig.fieldProjectName] as String?) ??
-          'Architecture Blueprint',
-      summary: (map[EngineConfig.fieldSummary] as String?) ?? '',
-      stack: stackRaw.map((e) => e.toString()).toList(growable: false),
-      status: status,
-      phases: phases,
-      revisionNote: map[EngineConfig.fieldRevisionNote] as String?,
-    );
+  ToolKind _mapToolKind(String name) {
+    return switch (name) {
+      ApiEndpoints.toolFetchPersonalCodingStyle => ToolKind.rag,
+      ApiEndpoints.toolTavilySearch ||
+      ApiEndpoints.toolReadWebpage =>
+        ToolKind.web,
+      ApiEndpoints.toolWriteProjectFile ||
+      ApiEndpoints.toolDeleteWorkspaceProject =>
+        ToolKind.write,
+      ApiEndpoints.toolListWorkspaceProjects ||
+      ApiEndpoints.toolListProjectFiles ||
+      ApiEndpoints.toolReadProjectFile =>
+        ToolKind.read,
+      _ => ToolKind.shell,
+    };
   }
 
-  BlueprintPhase _parsePhase(Map<String, dynamic> map) {
-    final statusRaw = (map[EngineConfig.fieldStatus] as String?) ?? 'pending';
-    final status = PhaseStatus.values.firstWhere(
-      (s) => s.name == statusRaw,
-      orElse: () => PhaseStatus.pending,
-    );
-    final itemsRaw = map[EngineConfig.fieldItems] as List<dynamic>? ?? const [];
+  String _formatToolLabel(String name, Map<String, dynamic> args) {
+    final project = args['project'] as String?;
+    final path = args['path'] as String?;
+    final stack = args['stack'] as String?;
+    final query = args['query'] as String?;
 
-    return BlueprintPhase(
-      id: (map[EngineConfig.fieldId] as String?) ?? 'phase',
-      number: (map[EngineConfig.fieldNumber] as num?)?.toInt() ?? 1,
-      title: (map[EngineConfig.fieldTitle] as String?) ?? 'Phase',
-      fileCount: (map[EngineConfig.fieldFileCount] as num?)?.toInt() ?? 0,
-      status: status,
-      items: [
-        for (final item in itemsRaw)
-          if (item is Map<String, dynamic>)
-            BlueprintPhaseItem(
-              id: (item[EngineConfig.fieldId] as String?) ?? 'item',
-              label: (item[EngineConfig.fieldLabel] as String?) ?? '',
-              done: (item[EngineConfig.fieldDone] as bool?) ?? false,
-            ),
-      ],
-    );
+    return switch (name) {
+      ApiEndpoints.toolFetchPersonalCodingStyle => stack != null
+          ? 'Searching Personal Coding Style ($stack)'
+          : 'Searching Personal Coding Style',
+      ApiEndpoints.toolListWorkspaceProjects => 'Listing workspace projects',
+      ApiEndpoints.toolListProjectFiles => project != null
+          ? 'Listing files in $project'
+          : 'Listing project files',
+      ApiEndpoints.toolReadProjectFile => path != null
+          ? 'Reading $path'
+          : 'Reading project file',
+      ApiEndpoints.toolWriteProjectFile => path != null
+          ? 'Writing $path'
+          : 'Writing project file',
+      ApiEndpoints.toolDeleteWorkspaceProject => project != null
+          ? 'Deleting workspace $project'
+          : 'Deleting workspace project',
+      ApiEndpoints.toolTavilySearch => query != null
+          ? 'Searching web: $query'
+          : 'Searching web via Tavily',
+      ApiEndpoints.toolReadWebpage => 'Reading external webpage',
+      _ => name.replaceAll('_', ' '),
+    };
   }
 }

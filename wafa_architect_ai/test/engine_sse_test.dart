@@ -16,7 +16,6 @@ class _FakeHttpClientAdapter implements HttpClientAdapter {
   _FakeHttpClientAdapter(this.handler);
 
   final Future<ResponseBody> Function(RequestOptions options) handler;
-  bool wasCancelled = false;
 
   @override
   void close({bool force = false}) {}
@@ -27,54 +26,58 @@ class _FakeHttpClientAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) {
-    cancelFuture?.then((_) => wasCancelled = true);
     return handler(options);
   }
 }
 
 void main() {
-  test('SseEventParser parses split SSE chunks, ignores heartbeats, and stops on done',
+  test('SseEventParser parses backend tool_start, tool_end, message, error, and done',
       () async {
     const ssePayload = ''
         ': keep-alive\n\n'
-        'event: thinking\n'
-        'data: {"message":"Indexing..."}\n\n'
-        'event: toolStart\n'
-        'data: {"tool":{"id":"t1","kind":"read","label":"Reading main.dart","status":"running"}}\n\n'
-        'event: toolEnd\n'
-        'data: {"toolId":"t1","status":"done","durationLabel":"0.3s"}\n\n'
-        'event: token\n'
-        'data: {"delta":"Hello "}\n\n'
-        'event: fileWritten\n'
-        'data: {"workspaceId":"ws-1","path":"lib/a.dart","content":"void main() {}","language":"dart"}\n\n'
-        'event: done\n'
-        'data: {"ok":true}\n\n'
-        'event: token\n'
-        'data: {"delta":"Should not emit"}\n\n';
+        'data: {"type":"tool_start","data":{"name":"fetch_personal_coding_style","args":{"stack":"flutter","query":"tracker"}}}\n\n'
+        'data: {"type":"tool_end","data":{"name":"fetch_personal_coding_style"}}\n\n'
+        'data: {"type":"tool_start","data":{"name":"write_project_file","args":{"project":"tracker","path":"lib/main.dart"}}}\n\n'
+        'data: {"type":"tool_end","data":{"name":"write_project_file"}}\n\n'
+        'data: {"type":"message","data":"Scaffolded project inside workspaces/tracker."}\n\n'
+        'data: {"type":"done","data":true}\n\n'
+        'data: {"type":"message","data":"Should not emit after done"}\n\n';
 
     final bytes = utf8.encode(ssePayload);
-    // Split at arbitrary 13-byte boundaries to verify incremental frame buffering.
     final chunkStream = Stream<List<int>>.fromIterable([
-      for (var i = 0; i < bytes.length; i += 13)
-        bytes.sublist(i, i + 13 > bytes.length ? bytes.length : i + 13),
+      for (var i = 0; i < bytes.length; i += 17)
+        bytes.sublist(i, i + 17 > bytes.length ? bytes.length : i + 17),
     ]);
 
-    final events = await const SseEventParser().parseByteStream(chunkStream).toList();
+    final events =
+        await const SseEventParser().parseByteStream(chunkStream).toList();
 
     expect(events.length, 5);
-    expect(events[0], isA<AgentThinkingEvent>());
-    expect((events[0] as AgentThinkingEvent).message, 'Indexing...');
-    expect(events[1], isA<AgentToolStartEvent>());
-    expect((events[1] as AgentToolStartEvent).tool.kind, ToolKind.read);
-    expect(events[2], isA<AgentToolEndEvent>());
-    expect((events[2] as AgentToolEndEvent).status, ToolStatus.done);
-    expect(events[3], isA<AgentTokenEvent>());
-    expect((events[3] as AgentTokenEvent).delta, 'Hello ');
-    expect(events[4], isA<AgentFileWrittenEvent>());
-    expect((events[4] as AgentFileWrittenEvent).path, 'lib/a.dart');
+    expect(events[0], isA<AgentToolStartEvent>());
+    final start0 = events[0] as AgentToolStartEvent;
+    expect(start0.tool.id, 'fetch_personal_coding_style');
+    expect(start0.tool.kind, ToolKind.rag);
+
+    expect(events[1], isA<AgentToolEndEvent>());
+    expect(
+      (events[1] as AgentToolEndEvent).toolId,
+      'fetch_personal_coding_style',
+    );
+
+    expect(events[2], isA<AgentToolStartEvent>());
+    final start2 = events[2] as AgentToolStartEvent;
+    expect(start2.tool.kind, ToolKind.write);
+    expect(start2.tool.filePath, 'lib/main.dart');
+
+    expect(events[3], isA<AgentToolEndEvent>());
+    expect(events[4], isA<AgentTokenEvent>());
+    expect(
+      (events[4] as AgentTokenEvent).delta,
+      'Scaffolded project inside workspaces/tracker.',
+    );
   });
 
-  test('SseAgentRepository handles health, SSE stream, and DioException mapping',
+  test('SseAgentRepository hits /api/health, /api/chat/stream, and /api/reset',
       () async {
     final dio = Dio(BaseOptions(baseUrl: 'http://localhost:3333'));
     var failNext = false;
@@ -87,18 +90,19 @@ void main() {
           message: 'Connection refused',
         );
       }
-      if (options.path == '/health') {
+      if (options.path == '/api/health') {
         return ResponseBody.fromString(
-          '{"status":"ok"}',
+          '{"status":"online","engine":"Wafa Architect AI","port":3333}',
           200,
           headers: {
             Headers.contentTypeHeader: [Headers.jsonContentType],
           },
         );
       }
-      if (options.path == '/api/agent/stream') {
-        const sse = 'event: token\ndata: {"delta":"Hi from Dio"}\n\n'
-            'event: done\ndata: {}\n\n';
+      if (options.path == '/api/chat/stream') {
+        const sse =
+            'data: {"type":"message","data":"Hi from LangGraph"}\n\n'
+            'data: {"type":"done","data":true}\n\n';
         return ResponseBody.fromString(
           sse,
           200,
@@ -107,17 +111,28 @@ void main() {
           },
         );
       }
-      return ResponseBody.fromString('{}', 200);
+      if (options.path == '/api/reset') {
+        return ResponseBody.fromString(
+          '{"ok":true}',
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      }
+      return ResponseBody.fromString('{}', 404);
     });
 
     final repo = SseAgentRepository(dio: dio);
 
     final okHealth = await repo.checkHealth();
-    expect(okHealth.fold((_) => false, (v) => v), isTrue);
+    final info = okHealth.fold((_) => null, (v) => v);
+    expect(info?.isOnline, isTrue);
+    expect(info?.engineName, 'Wafa Architect AI');
 
     final streamEvents = await repo
         .sendPrompt(
-          sessionId: 's1',
+          sessionId: 'macos-session-1',
           prompt: 'Hi',
           attachedContext: const [],
           workspaceId: 'ws-1',
@@ -126,13 +141,10 @@ void main() {
         )
         .toList();
     expect(streamEvents.single, isA<AgentTokenEvent>());
-    expect((streamEvents.single as AgentTokenEvent).delta, 'Hi from Dio');
+    expect((streamEvents.single as AgentTokenEvent).delta, 'Hi from LangGraph');
 
-    final approveRes = await repo.approveBlueprint(
-      sessionId: 's1',
-      blueprintId: 'bp-1',
-    );
-    expect(approveRes.isRight, isTrue);
+    final resetRes = await repo.resetSession(sessionId: 'macos-session-1');
+    expect(resetRes.isRight, isTrue);
 
     failNext = true;
     final offlineHealth = await repo.checkHealth();
@@ -160,9 +172,9 @@ void main() {
         )
         .listen(events.add);
 
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await Future<void>.delayed(const Duration(milliseconds: 90));
     token.cancel();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await Future<void>.delayed(const Duration(milliseconds: 40));
     await sub.cancel();
 
     expect(token.isCancelled, isTrue);

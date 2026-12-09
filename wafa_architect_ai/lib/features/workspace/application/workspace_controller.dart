@@ -3,34 +3,35 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/local_workspace_repository.dart';
+import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/dio_client.dart';
+import '../../engine/application/engine_controller.dart';
+import '../../shell/application/layout_controller.dart';
+import '../data/remote_workspace_repository.dart';
 import '../domain/workspace_models.dart';
 import '../domain/workspace_repository.dart';
 
 final workspaceRepositoryProvider = Provider<WorkspaceRepository>((ref) {
-  return LocalWorkspaceRepository();
+  final endpoint = ref.watch(modelContextProvider.select((c) => c.endpoint));
+  final dio = DioClientFactory.create(
+    baseUrl: endpoint,
+    connectTimeout: ApiEndpoints.connectTimeout,
+    receiveTimeout: ApiEndpoints.receiveTimeout,
+  );
+  ref.onDispose(dio.close);
+  return RemoteWorkspaceRepository(dio: dio);
 });
 
 @immutable
 class WorkspaceState {
   const WorkspaceState({
     this.workspaces = const [],
-    this.activeWorkspaceId = 'ws-wafa-architect',
+    this.activeWorkspaceId = '',
     this.openTabs = const [],
     this.activeTabPath,
     this.wrapLines = false,
     this.codeFontSize = 13,
-    this.expandedFolders = const {
-      'lib',
-      'lib/core',
-      'lib/core/theme',
-      'lib/features',
-      'lib/features/engine',
-      'lib/features/engine/domain',
-      'supabase',
-      'supabase/migrations',
-      'src',
-    },
+    this.expandedFolders = const {'lib', 'src'},
     this.isLoaded = false,
   });
 
@@ -97,6 +98,13 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   @override
   WorkspaceState build() {
     final repo = ref.watch(workspaceRepositoryProvider);
+
+    ref.listen<EngineHealthState>(engineControllerProvider, (prev, next) {
+      if (!(prev?.isConnected ?? false) && next.isConnected) {
+        unawaited(refresh());
+      }
+    });
+
     ref.onDispose(() {
       _watchSub?.cancel();
       _debounceTimer?.cancel();
@@ -118,39 +126,17 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<void> _loadInitial(WorkspaceRepository repo) async {
     final list = await repo.loadWorkspaces();
     final firstWs = list.isNotEmpty ? list.first : null;
-    final defaultTabs = <OpenFileTab>[];
-    String? activePath;
-
-    if (firstWs != null) {
-      final firstFile = WorkspaceTreeUtils.findFileByPath(
-            firstWs.files,
-            'lib/core/theme/wafa_theme.dart',
-          ) ??
-          WorkspaceTreeUtils.flattenFiles(firstWs.files).firstOrNull;
-      if (firstFile != null) {
-        final content = await repo.readFileContent(firstWs, firstFile.path);
-        if (content != null && firstFile.content == null) {
-          _cacheFileContent(firstWs.id, firstFile.path, content);
-        }
-        defaultTabs.add(
-          OpenFileTab(
-            workspaceId: firstWs.id,
-            path: firstFile.path,
-            name: firstFile.name,
-            language: firstFile.language ??
-                WorkspaceTreeUtils.inferLanguage(firstFile.name),
-            modified: firstFile.statusFlag != FileStatusFlag.none,
-          ),
-        );
-        activePath = firstFile.path;
-      }
-    }
+    final defaultExpanded = <String>{
+      ...state.expandedFolders,
+      if (firstWs != null)
+        for (final node in firstWs.files)
+          if (node.isFolder) node.path,
+    };
 
     state = state.copyWith(
       workspaces: list,
-      activeWorkspaceId: firstWs?.id ?? state.activeWorkspaceId,
-      openTabs: defaultTabs,
-      activeTabPath: activePath,
+      activeWorkspaceId: firstWs?.id ?? '',
+      expandedFolders: defaultExpanded,
       isLoaded: true,
     );
   }
@@ -158,7 +144,25 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Future<void> refresh() async {
     final repo = ref.read(workspaceRepositoryProvider);
     final list = await repo.loadWorkspaces();
-    state = state.copyWith(workspaces: list, isLoaded: true);
+    final currentValid = list.any((w) => w.id == state.activeWorkspaceId);
+    final nextActiveId = currentValid
+        ? state.activeWorkspaceId
+        : (list.isNotEmpty ? list.first.id : '');
+
+    final nextExpanded = <String>{...state.expandedFolders};
+    final activeWs = list.where((w) => w.id == nextActiveId).firstOrNull;
+    if (activeWs != null) {
+      for (final node in activeWs.files) {
+        if (node.isFolder) nextExpanded.add(node.path);
+      }
+    }
+
+    state = state.copyWith(
+      workspaces: list,
+      activeWorkspaceId: nextActiveId,
+      expandedFolders: nextExpanded,
+      isLoaded: true,
+    );
   }
 
   void selectWorkspace(String id) {
@@ -179,13 +183,21 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     if (ws == null) return;
 
     var fileNode = WorkspaceTreeUtils.findFileByPath(ws.files, filePath);
-    if (fileNode != null && fileNode.content == null) {
+    if (fileNode == null || fileNode.content == null) {
       final loadedContent = await ref
           .read(workspaceRepositoryProvider)
           .readFileContent(ws, filePath);
       if (loadedContent != null) {
         _cacheFileContent(ws.id, filePath, loadedContent);
-        fileNode = fileNode.copyWith(content: loadedContent);
+        fileNode = (fileNode ??
+                FileNode(
+                  id: 'file:$filePath',
+                  name: filePath.split('/').last,
+                  path: filePath,
+                  type: FileNodeType.file,
+                  language: WorkspaceTreeUtils.inferLanguage(filePath),
+                ))
+            .copyWith(content: loadedContent);
       }
     }
 

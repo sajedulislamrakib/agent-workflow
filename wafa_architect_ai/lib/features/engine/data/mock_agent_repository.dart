@@ -7,12 +7,21 @@ import '../domain/agent_event.dart';
 import '../domain/agent_repository.dart';
 import '../domain/tool_activity.dart';
 
-/// Deterministic offline mock implementation of [AgentRepository].
+/// Deterministic offline mock implementation of [AgentRepository] for tests and offline previews.
 class MockAgentRepository implements AgentRepository {
   const MockAgentRepository();
 
   @override
-  Future<Either<Failure, bool>> checkHealth() async => const Right(true);
+  Future<Either<Failure, EngineStatusInfo>> checkHealth() async =>
+      const Right(EngineStatusInfo(isOnline: true, engineName: 'Mock Engine'));
+
+  @override
+  Future<Either<Failure, Unit>> resetSession({
+    required String sessionId,
+    AgentCancellationToken? cancelToken,
+  }) async {
+    return const Right(unit);
+  }
 
   @override
   Future<Either<Failure, Unit>> approveBlueprint({
@@ -76,191 +85,48 @@ class MockAgentRepository implements AgentRepository {
             .hasMatch(prompt);
     final baseId = 't-${DateTime.now().microsecondsSinceEpoch}';
 
-    controller.add(
-      AgentThinkingEvent(
-        message: 'Indexing $stack context via $model...',
-        timestamp: DateTime.now(),
-      ),
-    );
-
-    schedule(const Duration(milliseconds: 60), () {
+    schedule(const Duration(milliseconds: 50), () {
       controller.add(
         AgentToolStartEvent(
           tool: ToolActivity(
             id: '$baseId-1',
             kind: ToolKind.rag,
-            label: 'Searching Personal Codebase (Flutter)',
+            label: 'Searching Personal Coding Style (flutter)',
             status: ToolStatus.running,
-          ),
-          timestamp: DateTime.now(),
-        ),
-      );
-      controller.add(
-        AgentToolStartEvent(
-          tool: ToolActivity(
-            id: '$baseId-2',
-            kind: ToolKind.read,
-            label: 'Reading lib/core/theme/wafa_theme.dart',
-            status: ToolStatus.queued,
-            filePath: 'lib/core/theme/wafa_theme.dart',
-            workspaceId: workspaceId,
-          ),
-          timestamp: DateTime.now(),
-        ),
-      );
-      controller.add(
-        AgentToolStartEvent(
-          tool: ToolActivity(
-            id: '$baseId-3',
-            kind: ToolKind.write,
-            label: 'Writing lib/features/shell/presentation/workspace_note.dart',
-            status: ToolStatus.queued,
-            filePath: 'lib/features/shell/presentation/workspace_note.dart',
-            workspaceId: workspaceId,
           ),
           timestamp: DateTime.now(),
         ),
       );
     });
 
-    schedule(const Duration(milliseconds: 420), () {
+    schedule(const Duration(milliseconds: 220), () {
       controller.add(
         AgentToolEndEvent(
           toolId: '$baseId-1',
           status: ToolStatus.done,
-          durationLabel: '0.8s',
+          durationLabel: '0.2s',
           timestamp: DateTime.now(),
         ),
       );
       controller.add(
-        AgentToolStartEvent(
-          tool: ToolActivity(
-            id: '$baseId-2',
-            kind: ToolKind.read,
-            label: 'Reading lib/core/theme/wafa_theme.dart',
-            status: ToolStatus.running,
-            filePath: 'lib/core/theme/wafa_theme.dart',
-            workspaceId: workspaceId,
+        AgentTokenEvent(
+          delta: wantsBlueprint
+              ? 'Prepared your 4-phase architecture blueprint.'
+              : 'Reviewed your request cleanly.',
+          timestamp: DateTime.now(),
+        ),
+      );
+      if (wantsBlueprint) {
+        controller.add(
+          AgentBlueprintEvent(
+            blueprint: kInitialBlueprint.copyWith(
+              id: 'bp-${DateTime.now().millisecondsSinceEpoch}',
+            ),
+            timestamp: DateTime.now(),
           ),
-          timestamp: DateTime.now(),
-        ),
-      );
-    });
-
-    schedule(const Duration(milliseconds: 850), () {
-      controller.add(
-        AgentToolEndEvent(
-          toolId: '$baseId-2',
-          status: ToolStatus.done,
-          durationLabel: '0.4s',
-          timestamp: DateTime.now(),
-        ),
-      );
-      controller.add(
-        AgentToolStartEvent(
-          tool: ToolActivity(
-            id: '$baseId-3',
-            kind: ToolKind.write,
-            label: 'Writing lib/features/shell/presentation/workspace_note.dart',
-            status: ToolStatus.running,
-            filePath: 'lib/features/shell/presentation/workspace_note.dart',
-            workspaceId: workspaceId,
-          ),
-          timestamp: DateTime.now(),
-        ),
-      );
-    });
-
-    const generatedContent = '''import 'package:flutter/foundation.dart';
-
-@immutable
-class WorkspaceArchitectureNote {
-  const WorkspaceArchitectureNote({
-    required this.title,
-    required this.verifiedAt,
-    required this.checklist,
-  });
-
-  final String title;
-  final DateTime verifiedAt;
-  final List<String> checklist;
-}
-''';
-
-    final reply = wantsBlueprint
-        ? '''
-I inspected `wafa_architect_ai` and prepared a 4-phase implementation plan aligned with your `WafaColors` and `WafaMetrics` tokens.
-
-- **Zero hardcoded values**: every component resolves colors and typography from `BuildContext`.
-- **Keyboard-first**: all navigation and blueprint actions map cleanly to macOS `SingleActivator` shortcuts.
-
-Review the blueprint below and press **Cmd+Enter** when you are ready for me to scaffold the files.'''
-        : '''
-I reviewed your workspace context and verified `lib/core/theme/wafa_theme.dart` against your Material 3 macOS guidelines.
-
-### Findings & Generated Artifact
-
-- **Theme isolation**: `WafaColors`, `WafaMetrics`, and `WafaTypography` cleanly separate visual tokens from widget build logic.
-- **SSE readiness**: `AgentEvent` sealed subclasses cover `thinking`, `toolStart`, `toolEnd`, `token`, `blueprint`, `fileWritten`, and `error`.
-
-```dart:lib/features/shell/presentation/workspace_note.dart
-@immutable
-class WorkspaceArchitectureNote {
-  const WorkspaceArchitectureNote({
-    required this.title,
-    required this.verifiedAt,
-    required this.checklist,
-  });
-}
-```''';
-
-    schedule(const Duration(milliseconds: 1250), () {
-      controller.add(
-        AgentToolEndEvent(
-          toolId: '$baseId-3',
-          status: ToolStatus.done,
-          durationLabel: '0.7s',
-          timestamp: DateTime.now(),
-        ),
-      );
-      controller.add(
-        AgentFileWrittenEvent(
-          workspaceId: workspaceId,
-          path: 'lib/features/shell/presentation/workspace_note.dart',
-          content: generatedContent,
-          language: 'dart',
-          timestamp: DateTime.now(),
-        ),
-      );
-
-      final chunks = <String>[];
-      for (var i = 0; i < reply.length; i += 24) {
-        final end = (i + 24 > reply.length) ? reply.length : i + 24;
-        chunks.add(reply.substring(i, end));
+        );
       }
-
-      for (var idx = 0; idx < chunks.length; idx++) {
-        final isLast = idx == chunks.length - 1;
-        final chunk = chunks[idx];
-        schedule(Duration(milliseconds: 24 * (idx + 1)), () {
-          controller.add(
-            AgentTokenEvent(delta: chunk, timestamp: DateTime.now()),
-          );
-          if (isLast) {
-            if (wantsBlueprint) {
-              controller.add(
-                AgentBlueprintEvent(
-                  blueprint: kInitialBlueprint.copyWith(
-                    id: 'bp-${DateTime.now().millisecondsSinceEpoch}',
-                  ),
-                  timestamp: DateTime.now(),
-                ),
-              );
-            }
-            closeStream();
-          }
-        });
-      }
+      closeStream();
     });
 
     controller.onCancel = closeStream;

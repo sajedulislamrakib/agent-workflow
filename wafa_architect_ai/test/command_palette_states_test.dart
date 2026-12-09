@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wafa_architect_ai/core/theme/wafa_theme.dart';
+import 'package:wafa_architect_ai/features/engine/application/engine_controller.dart';
+import 'package:wafa_architect_ai/features/engine/data/mock_agent_repository.dart';
+import 'package:wafa_architect_ai/features/sessions/application/sessions_controller.dart';
+import 'package:wafa_architect_ai/features/sessions/data/mock_session_repository.dart';
 import 'package:wafa_architect_ai/features/shell/application/state_preset_controller.dart';
 import 'package:wafa_architect_ai/features/shell/presentation/wafa_shell_screen.dart';
 import 'package:wafa_architect_ai/features/workspace/application/workspace_controller.dart';
@@ -19,8 +23,12 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          agentRepositoryProvider.overrideWithValue(const MockAgentRepository()),
           workspaceRepositoryProvider.overrideWithValue(
             const MockWorkspaceRepository(),
+          ),
+          sessionRepositoryProvider.overrideWithValue(
+            const MockSessionRepository(),
           ),
         ],
         child: MaterialApp(
@@ -31,7 +39,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Open Command Palette via Cmd+K.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
@@ -43,7 +50,6 @@ void main() {
     expect(find.text('WORKSPACES'), findsOneWidget);
     expect(find.text('FILES'), findsOneWidget);
 
-    // Filter to Settings and trigger via Enter.
     await tester.enterText(
       find.byKey(const Key('command-palette-input')),
       'Open Settings',
@@ -65,8 +71,12 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          agentRepositoryProvider.overrideWithValue(const MockAgentRepository()),
           workspaceRepositoryProvider.overrideWithValue(
             const MockWorkspaceRepository(),
+          ),
+          sessionRepositoryProvider.overrideWithValue(
+            const MockSessionRepository(),
           ),
         ],
         child: MaterialApp(

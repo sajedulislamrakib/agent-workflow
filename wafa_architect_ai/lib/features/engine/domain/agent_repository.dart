@@ -29,9 +29,21 @@ class AgentCancellationToken {
   }
 }
 
-/// Abstract agent engine gateway supporting both mock and Dio SSE backends.
+/// Health snapshot returned by `/api/health`.
+@immutable
+class EngineStatusInfo {
+  const EngineStatusInfo({
+    required this.isOnline,
+    this.engineName,
+  });
+
+  final bool isOnline;
+  final String? engineName;
+}
+
+/// Abstract agent engine gateway supporting both real Dio SSE and mock backends.
 abstract interface class AgentRepository {
-  Future<Either<Failure, bool>> checkHealth();
+  Future<Either<Failure, EngineStatusInfo>> checkHealth();
 
   Stream<AgentEvent> sendPrompt({
     required String sessionId,
@@ -40,6 +52,11 @@ abstract interface class AgentRepository {
     required String workspaceId,
     required String model,
     required String stack,
+    AgentCancellationToken? cancelToken,
+  });
+
+  Future<Either<Failure, Unit>> resetSession({
+    required String sessionId,
     AgentCancellationToken? cancelToken,
   });
 

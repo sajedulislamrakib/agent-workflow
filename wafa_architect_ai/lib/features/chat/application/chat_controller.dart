@@ -46,6 +46,7 @@ final chatControllerProvider =
 
 class ChatController extends Notifier<ChatStreamState> {
   final List<Timer> _timers = [];
+  final Map<String, DateTime> _toolStartTimes = {};
   StreamSubscription<AgentEvent>? _streamSub;
   AgentCancellationToken? _cancelToken;
 
@@ -60,6 +61,7 @@ class ChatController extends Notifier<ChatStreamState> {
     _cancelToken = null;
     unawaited(_streamSub?.cancel());
     _streamSub = null;
+    _toolStartTimes.clear();
     for (final t in _timers) {
       t.cancel();
     }
@@ -158,6 +160,7 @@ class ChatController extends Notifier<ChatStreamState> {
       },
       onDone: () {
         _finishStreaming(targetSessionId!, assistantMsgId);
+        unawaited(ref.read(workspaceControllerProvider.notifier).refresh());
       },
       cancelOnError: false,
     );
@@ -181,6 +184,7 @@ class ChatController extends Notifier<ChatStreamState> {
         );
 
       case AgentToolStartEvent(:final tool):
+        _toolStartTimes[tool.id] = DateTime.now();
         sessionsNotifier.updateMessage(sessionId, messageId, (m) {
           final idx = m.activities.indexWhere((a) => a.id == tool.id);
           final nextActivities = idx >= 0
@@ -198,13 +202,19 @@ class ChatController extends Notifier<ChatStreamState> {
           :final durationLabel,
           :final errorDetails,
         ):
+        final startedAt = _toolStartTimes.remove(toolId);
+        final resolvedDuration = durationLabel.isNotEmpty
+            ? durationLabel
+            : startedAt != null
+                ? '${(DateTime.now().difference(startedAt).inMilliseconds / 1000.0).toStringAsFixed(1)}s'
+                : '';
         sessionsNotifier.updateMessage(sessionId, messageId, (m) {
           final nextActivities = [
             for (final a in m.activities)
               if (a.id == toolId)
                 a.copyWith(
                   status: status,
-                  durationLabel: durationLabel,
+                  durationLabel: resolvedDuration,
                   errorDetails: errorDetails,
                 )
               else
