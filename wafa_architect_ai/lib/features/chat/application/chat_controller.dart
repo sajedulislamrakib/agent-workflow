@@ -9,6 +9,7 @@ import '../../engine/domain/tool_activity.dart';
 import '../../sessions/application/sessions_controller.dart';
 import '../../sessions/data/mock_session_repository.dart';
 import '../../shell/application/layout_controller.dart';
+import '../../workspace/application/workspace_controller.dart';
 import '../domain/chat_models.dart';
 
 @immutable
@@ -210,6 +211,26 @@ class WorkspaceArchitectureNote {
 ```''';
 
     _schedule(const Duration(milliseconds: 1300), () {
+      ref.read(workspaceControllerProvider.notifier).markFileWritten(
+            activeWorkspaceId,
+            'lib/features/shell/presentation/workspace_note.dart',
+            '''import 'package:flutter/foundation.dart';
+
+@immutable
+class WorkspaceArchitectureNote {
+  const WorkspaceArchitectureNote({
+    required this.title,
+    required this.verifiedAt,
+    required this.checklist,
+  });
+
+  final String title;
+  final DateTime verifiedAt;
+  final List<String> checklist;
+}
+''',
+            'dart',
+          );
       sessionsNotifier.updateMessage(
         targetSessionId!,
         assistantMsgId,

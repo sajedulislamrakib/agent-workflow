@@ -1,23 +1,29 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:multi_split_view/multi_split_view.dart';
 
 import '../../../core/constants/layout_limits.dart';
 import '../../../core/constants/wafa_shortcuts.dart';
 import '../../../core/theme/wafa_theme.dart';
+import '../../../core/utils/macos_actions.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../chat/application/chat_controller.dart';
 import '../../chat/domain/chat_models.dart';
 import '../../chat/presentation/chat_canvas.dart';
 import '../../sessions/application/sessions_controller.dart';
 import '../../sessions/presentation/sessions_sidebar.dart';
+import '../../workspace/application/workspace_controller.dart';
+import '../../workspace/domain/workspace_models.dart';
+import '../../workspace/presentation/right_panel.dart';
+import '../../workspace/presentation/slide_over_inspector.dart';
 import '../application/layout_controller.dart';
 import '../domain/shell_models.dart';
 import 'title_bar.dart';
 
 /// Main three-pane macOS desktop workspace shell with keyboard shortcuts,
-/// persisted pane sizes, and non-blocking toast overlay.
+/// persisted pane sizes, slide-over inspector, and non-blocking toast overlay.
 class WafaShellScreen extends ConsumerStatefulWidget {
   const WafaShellScreen({super.key});
 
@@ -30,6 +36,7 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   bool _engineConnected = true;
+  bool _slideOverOpen = false;
 
   @override
   void initState() {
@@ -102,8 +109,68 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
   }
 
   void _createNewSession() {
-    ref.read(sessionsControllerProvider.notifier).createNewSession();
+    final wsId = ref.read(workspaceControllerProvider).activeWorkspaceId;
+    ref
+        .read(sessionsControllerProvider.notifier)
+        .createNewSession(workspaceId: wsId);
     ref.read(toastControllerProvider.notifier).push('Started a new session');
+  }
+
+  Future<void> _openFile(String workspaceId, String filePath) async {
+    await ref
+        .read(workspaceControllerProvider.notifier)
+        .openFile(workspaceId, filePath);
+    final layout = ref.read(layoutControllerProvider);
+    if (!layout.rightOpen) {
+      setState(() => _slideOverOpen = true);
+    } else if (layout.rightViewMode == ExplorerViewMode.tree) {
+      ref
+          .read(layoutControllerProvider.notifier)
+          .setRightViewMode(ExplorerViewMode.split);
+    }
+  }
+
+  Future<void> _copyActiveFileContents() async {
+    final wsState = ref.read(workspaceControllerProvider);
+    final tab = wsState.activeTab;
+    if (tab == null) return;
+    final ws =
+        wsState.workspaces.where((w) => w.id == tab.workspaceId).firstOrNull;
+    final node = ws != null
+        ? WorkspaceTreeUtils.findFileByPath(ws.files, tab.path)
+        : null;
+    if (node?.content == null) return;
+    await MacOsActions.copyToClipboard(node!.content!);
+    ref.read(toastControllerProvider.notifier).push(
+          'Copied ${node.name} contents (Cmd+Shift+C)',
+          WafaToastTone.success,
+        );
+  }
+
+  Future<void> _handleRevealInFinder(
+    WorkspaceProject ws,
+    FileNode? node,
+  ) async {
+    final target = node == null ? ws.rootPath : '${ws.rootPath}/${node.path}';
+    final ok = await MacOsActions.revealInFinder(target);
+    ref.read(toastControllerProvider.notifier).push(
+          ok
+              ? 'Revealed ${node?.name ?? ws.name} in Finder'
+              : 'Revealed ${node?.name ?? ws.rootPath} in Finder (mock)',
+        );
+  }
+
+  Future<void> _handleOpenInVsCode(
+    WorkspaceProject ws,
+    String filePath,
+  ) async {
+    final fullPath = '${ws.rootPath}/$filePath';
+    final ok = await MacOsActions.openInVsCode(fullPath);
+    ref.read(toastControllerProvider.notifier).push(
+          ok
+              ? 'Opened $filePath in Visual Studio Code'
+              : 'Opened $filePath in VS Code (mock)',
+        );
   }
 
   @override
@@ -115,12 +182,22 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
     final toasts = ref.watch(toastControllerProvider);
     final sessionsState = ref.watch(sessionsControllerProvider);
     final chatStreamState = ref.watch(chatControllerProvider);
+    final wsState = ref.watch(workspaceControllerProvider);
+
     final activeSession = sessionsState.activeSession;
     final activeMessages = activeSession?.messages ?? const <ChatMessage>[];
+    final activeWorkspace = wsState.activeWorkspace;
+    final attachableFilePaths = activeWorkspace != null
+        ? WorkspaceTreeUtils.flattenFiles(activeWorkspace.files)
+            .take(8)
+            .map((f) => f.path)
+            .toList(growable: false)
+        : const <String>[];
 
     final layoutNotifier = ref.read(layoutControllerProvider.notifier);
     final sessionsNotifier = ref.read(sessionsControllerProvider.notifier);
     final chatNotifier = ref.read(chatControllerProvider.notifier);
+    final wsNotifier = ref.read(workspaceControllerProvider.notifier);
     final toastNotifier = ref.read(toastControllerProvider.notifier);
 
     return Shortcuts(
@@ -148,7 +225,9 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
           ),
           ToggleExplorerIntent: CallbackAction<ToggleExplorerIntent>(
             onInvoke: (_) {
-              layoutNotifier.toggleExplorer();
+              final nextOpen = !layout.rightOpen;
+              if (nextOpen) setState(() => _slideOverOpen = false);
+              layoutNotifier.setExplorerOpen(nextOpen);
               return null;
             },
           ),
@@ -176,14 +255,19 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
           ),
           StopGenerationIntent: CallbackAction<StopGenerationIntent>(
             onInvoke: (_) {
-              if (chatStreamState.isStreaming) {
+              if (_slideOverOpen) {
+                setState(() => _slideOverOpen = false);
+              } else if (chatStreamState.isStreaming) {
                 chatNotifier.stopGeneration();
               }
               return null;
             },
           ),
           CopyActiveFileIntent: CallbackAction<CopyActiveFileIntent>(
-            onInvoke: (_) => null,
+            onInvoke: (_) {
+              unawaited(_copyActiveFileContents());
+              return null;
+            },
           ),
         },
         child: Focus(
@@ -219,7 +303,11 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                       sidebarOpen: layout.leftOpen,
                       onToggleSidebar: layoutNotifier.toggleSidebar,
                       explorerOpen: layout.rightOpen,
-                      onToggleExplorer: layoutNotifier.toggleExplorer,
+                      onToggleExplorer: () {
+                        final nextOpen = !layout.rightOpen;
+                        if (nextOpen) setState(() => _slideOverOpen = false);
+                        layoutNotifier.setExplorerOpen(nextOpen);
+                      },
                       onNewSession: _createNewSession,
                       onOpenCommandPalette: () {
                         toastNotifier.push(
@@ -280,12 +368,73 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                         );
                                       },
                                     ),
-                                  'explorer' => const _PanePlaceholder(
-                                      key: Key('pane-explorer'),
-                                      title: 'Workspace & Code Inspector',
-                                      subtitle: 'Phase 6',
-                                      icon: LucideIcons.folderTree,
-                                      isSurface: true,
+                                  'explorer' => RightPanel(
+                                      key: const Key('pane-explorer'),
+                                      viewMode: layout.rightViewMode,
+                                      splitRatio: layout.rightSplitRatio,
+                                      workspaces: wsState.workspaces,
+                                      activeWorkspaceId:
+                                          wsState.activeWorkspaceId,
+                                      expandedFolders: wsState.expandedFolders,
+                                      openTabs: wsState.openTabs,
+                                      activeTabPath: wsState.activeTabPath,
+                                      wrapLines: wsState.wrapLines,
+                                      fontSize: wsState.codeFontSize,
+                                      isLoading: false,
+                                      onChangeViewMode:
+                                          layoutNotifier.setRightViewMode,
+                                      onChangeSplitRatio:
+                                          layoutNotifier.setRightSplitRatio,
+                                      onSelectWorkspace:
+                                          wsNotifier.selectWorkspace,
+                                      onToggleFolder: wsNotifier.toggleFolder,
+                                      onOpenFile: (wsId, path) =>
+                                          unawaited(_openFile(wsId, path)),
+                                      onSelectTab: wsNotifier.selectTab,
+                                      onCloseTab: wsNotifier.closeTab,
+                                      onToggleWrapLines:
+                                          wsNotifier.toggleWrapLines,
+                                      onChangeFontSize:
+                                          wsNotifier.changeFontSize,
+                                      onRefreshWorkspace: () {
+                                        unawaited(wsNotifier.refresh());
+                                        toastNotifier.push(
+                                          'Refreshed workspace file index',
+                                        );
+                                      },
+                                      onScaffoldFirstWorkspace: () {
+                                        unawaited(wsNotifier.refresh());
+                                        toastNotifier.push(
+                                          'Loaded workspace',
+                                          WafaToastTone.success,
+                                        );
+                                      },
+                                      onCopyCode: (code, name) {
+                                        unawaited(
+                                          MacOsActions.copyToClipboard(code),
+                                        );
+                                        toastNotifier.push(
+                                          'Copied $name to clipboard',
+                                          WafaToastTone.success,
+                                        );
+                                      },
+                                      onCopyPath: (ws, node) {
+                                        final fullPath =
+                                            '${ws.rootPath}/${node.path}';
+                                        unawaited(
+                                          MacOsActions.copyToClipboard(fullPath),
+                                        );
+                                        toastNotifier.push(
+                                          'Copied path: ${node.path}',
+                                          WafaToastTone.success,
+                                        );
+                                      },
+                                      onRevealInFinder: (ws, node) => unawaited(
+                                        _handleRevealInFinder(ws, node),
+                                      ),
+                                      onOpenInVsCode: (ws, path) => unawaited(
+                                        _handleOpenInVsCode(ws, path),
+                                      ),
                                     ),
                                   _ => ChatCanvas(
                                       key: const Key('pane-canvas'),
@@ -295,20 +444,17 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                       engineConnected: _engineConnected,
                                       endpoint: modelContext.endpoint,
                                       activeWorkspaceId:
-                                          activeSession?.workspaceId ??
+                                          activeWorkspace?.id ??
                                               'ws-wafa-architect',
-                                      activeWorkspaceName: 'wafa_architect_ai',
-                                      attachableFilePaths: const [
-                                        'lib/core/theme/wafa_theme.dart',
-                                        'lib/features/engine/domain/agent_event.dart',
-                                        'pubspec.yaml',
-                                      ],
+                                      activeWorkspaceName:
+                                          activeWorkspace?.name,
+                                      attachableFilePaths: attachableFilePaths,
                                       onSendPrompt: (prompt, ctx) {
                                         chatNotifier.sendPrompt(
                                           prompt,
                                           ctx,
                                           activeWorkspaceId:
-                                              activeSession?.workspaceId ??
+                                              activeWorkspace?.id ??
                                                   'ws-wafa-architect',
                                         );
                                       },
@@ -319,11 +465,8 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                                       onRequestRevision:
                                           chatNotifier.requestRevision,
                                       onCopyPlan: chatNotifier.copyPlan,
-                                      onOpenFile: (wsId, path) {
-                                        toastNotifier.push(
-                                          'Open $path (Inspector wired in Phase 6)',
-                                        );
-                                      },
+                                      onOpenFile: (wsId, path) =>
+                                          unawaited(_openFile(wsId, path)),
                                       onRetryTool: (_) {
                                         toastNotifier.push(
                                           'Tool retried',
@@ -347,6 +490,28 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
                     ),
                   ],
                 ),
+                SlideOverInspectorDrawer(
+                  open: _slideOverOpen && !layout.rightOpen,
+                  workspaces: wsState.workspaces,
+                  openTabs: wsState.openTabs,
+                  activeTabPath: wsState.activeTabPath,
+                  wrapLines: wsState.wrapLines,
+                  fontSize: wsState.codeFontSize,
+                  onClose: () => setState(() => _slideOverOpen = false),
+                  onSelectTab: wsNotifier.selectTab,
+                  onCloseTab: wsNotifier.closeTab,
+                  onToggleWrapLines: wsNotifier.toggleWrapLines,
+                  onChangeFontSize: wsNotifier.changeFontSize,
+                  onCopyCode: (code, name) {
+                    unawaited(MacOsActions.copyToClipboard(code));
+                    toastNotifier.push(
+                      'Copied $name to clipboard',
+                      WafaToastTone.success,
+                    );
+                  },
+                  onOpenInVsCode: (ws, path) =>
+                      unawaited(_handleOpenInVsCode(ws, path)),
+                ),
                 WafaToastStack(
                   toasts: toasts,
                   onDismiss: toastNotifier.dismiss,
@@ -355,35 +520,6 @@ class _WafaShellScreenState extends ConsumerState<WafaShellScreen> {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PanePlaceholder extends StatelessWidget {
-  const _PanePlaceholder({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.isSurface,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final bool isSurface;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.wafaColors;
-    return ColoredBox(
-      color: isSurface ? colors.bgSurface : colors.bgBase,
-      child: WafaEmptyState(
-        compact: true,
-        icon: icon,
-        title: title,
-        description: subtitle,
       ),
     );
   }
