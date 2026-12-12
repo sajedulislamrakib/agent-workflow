@@ -57,8 +57,8 @@ class _WafaCodeBlockState extends State<WafaCodeBlock> {
     final metrics = context.wafaMetrics;
     final typo = context.wafaType;
 
-    final langLabel =
-        (widget.language.isEmpty ? 'text' : widget.language).toUpperCase();
+    final langLabel = (widget.language.isEmpty ? 'text' : widget.language)
+        .toUpperCase();
 
     return Container(
       margin: EdgeInsets.symmetric(vertical: metrics.sp8),

@@ -21,6 +21,7 @@ class SessionItem {
     required this.displayTime,
     required this.stack,
     required this.workspaceId,
+    this.activeProjectPath = '',
     this.pinned = false,
     this.messages = const [],
   });
@@ -31,8 +32,17 @@ class SessionItem {
   final String displayTime;
   final String stack;
   final String workspaceId;
+
+  /// Backend `session.active_project_path` (absolute POSIX path, may be
+  /// empty for local-only threads). Distinct from [workspaceId], which is
+  /// a local workspace identifier for locally created sessions.
+  final String activeProjectPath;
   final bool pinned;
   final List<ChatMessage> messages;
+
+  /// Project path to restore when this thread becomes active.
+  String get projectPath =>
+      activeProjectPath.isNotEmpty ? activeProjectPath : workspaceId;
 
   SessionItem copyWith({
     String? id,
@@ -41,6 +51,7 @@ class SessionItem {
     String? displayTime,
     String? stack,
     String? workspaceId,
+    String? activeProjectPath,
     bool? pinned,
     List<ChatMessage>? messages,
   }) {
@@ -51,6 +62,7 @@ class SessionItem {
       displayTime: displayTime ?? this.displayTime,
       stack: stack ?? this.stack,
       workspaceId: workspaceId ?? this.workspaceId,
+      activeProjectPath: activeProjectPath ?? this.activeProjectPath,
       pinned: pinned ?? this.pinned,
       messages: messages ?? this.messages,
     );
@@ -59,10 +71,7 @@ class SessionItem {
 
 @immutable
 class SessionGroup {
-  const SessionGroup({
-    required this.bucket,
-    required this.sessions,
-  });
+  const SessionGroup({required this.bucket, required this.sessions});
 
   final DateBucket bucket;
   final List<SessionItem> sessions;

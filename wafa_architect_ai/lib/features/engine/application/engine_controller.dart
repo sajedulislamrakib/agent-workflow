@@ -7,15 +7,11 @@ import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/dio_client.dart';
 import '../../shell/application/layout_controller.dart';
 import '../data/engine_config.dart';
-import '../data/mock_agent_repository.dart';
 import '../data/sse_agent_repository.dart';
 import '../domain/agent_repository.dart';
 
-/// Provides the active [AgentRepository] switched by [EngineConfig.useMockEngine].
+/// Provides the live [AgentRepository] (Dio SSE to `http://localhost:3333`).
 final agentRepositoryProvider = Provider<AgentRepository>((ref) {
-  if (EngineConfig.useMockEngine) {
-    return const MockAgentRepository();
-  }
   final endpoint = ref.watch(modelContextProvider.select((c) => c.endpoint));
   final dio = DioClientFactory.create(
     baseUrl: endpoint,
@@ -31,21 +27,18 @@ class EngineHealthState {
   const EngineHealthState({
     this.isConnected = false,
     this.isChecking = false,
-    this.isMockMode = EngineConfig.useMockEngine,
     this.engineName,
     this.lastError,
   });
 
   final bool isConnected;
   final bool isChecking;
-  final bool isMockMode;
   final String? engineName;
   final String? lastError;
 
   EngineHealthState copyWith({
     bool? isConnected,
     bool? isChecking,
-    bool? isMockMode,
     String? engineName,
     String? lastError,
     bool clearError = false,
@@ -53,7 +46,6 @@ class EngineHealthState {
     return EngineHealthState(
       isConnected: isConnected ?? this.isConnected,
       isChecking: isChecking ?? this.isChecking,
-      isMockMode: isMockMode ?? this.isMockMode,
       engineName: engineName ?? this.engineName,
       lastError: clearError ? null : (lastError ?? this.lastError),
     );
@@ -75,24 +67,14 @@ class EngineController extends Notifier<EngineHealthState> {
       _retryTimer?.cancel();
     });
 
-    final isMock = EngineConfig.useMockEngine || repo is MockAgentRepository;
-    if (!isMock) {
-      Future.microtask(() => checkNow(repo));
-      _pollTimer = Timer.periodic(
-        EngineConfig.healthPollInterval,
-        (_) => unawaited(checkNow(repo)),
-      );
-      return const EngineHealthState(
-        isConnected: false,
-        isChecking: true,
-        isMockMode: false,
-      );
-    }
-
+    Future.microtask(() => checkNow(repo));
+    _pollTimer = Timer.periodic(
+      EngineConfig.healthPollInterval,
+      (_) => unawaited(checkNow(repo)),
+    );
     return const EngineHealthState(
-      isConnected: true,
-      isMockMode: true,
-      engineName: 'Mock Engine',
+      isConnected: false,
+      isChecking: true,
     );
   }
 
@@ -125,7 +107,6 @@ class EngineController extends Notifier<EngineHealthState> {
   }
 
   void _scheduleAutoRetry() {
-    if (EngineConfig.useMockEngine) return;
     _retryTimer?.cancel();
     _retryTimer = Timer(EngineConfig.autoRetryDelay, () {
       unawaited(checkNow());

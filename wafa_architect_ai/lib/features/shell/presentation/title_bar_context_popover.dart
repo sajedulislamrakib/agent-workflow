@@ -2,18 +2,38 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/wafa_theme.dart';
+import '../../../core/widgets/widgets.dart';
+import '../../engine/domain/agent_role.dart';
 import '../domain/shell_models.dart';
 
-/// Anchored popover for selecting the active reasoning model and target stack context.
+/// Anchored popover for selecting the active reasoning model and target
+/// stack context. Models are fuzzy-searchable, grouped by provider, with
+/// a pinned ★ Favorites section and per-row star toggles. Selecting a
+/// model (or Auto) fires `POST /api/models/select` via [onSelectModel].
+///
+/// The menu body itself is the shared [ModelSelectorMenu] (also used by
+/// the composer picker); this widget only adds the stack footer section.
 class TitleBarContextPopover extends StatefulWidget {
   const TitleBarContextPopover({
     super.key,
     required this.modelContext,
     required this.onUpdate,
+    this.routerModels = const [],
+    this.activeModelId,
+    this.onSelectModel,
+    this.favoriteModelIds = const {},
+    this.onToggleFavorite,
   });
 
   final ModelContextConfig modelContext;
   final ValueChanged<ModelContextConfig> onUpdate;
+  final List<RouterModel> routerModels;
+  final String? activeModelId;
+
+  /// `null` selects Auto Smart Routing.
+  final ValueChanged<String?>? onSelectModel;
+  final Set<String> favoriteModelIds;
+  final ValueChanged<String>? onToggleFavorite;
 
   @override
   State<TitleBarContextPopover> createState() => _TitleBarContextPopoverState();
@@ -30,7 +50,17 @@ class _TitleBarContextPopoverState extends State<TitleBarContextPopover> {
     final metrics = context.wafaMetrics;
     final typo = context.wafaType;
 
-    final shortModel = widget.modelContext.model.split(' ').first;
+    final isAuto =
+        widget.activeModelId == null || widget.activeModelId!.isEmpty;
+    String shortModel = isAuto ? 'Auto' : widget.activeModelId!;
+    if (!isAuto) {
+      for (final model in widget.routerModels) {
+        if (model.id == widget.activeModelId) {
+          shortModel = model.label.split(' ').first;
+          break;
+        }
+      }
+    }
 
     return CompositedTransformTarget(
       link: _layerLink,
@@ -50,19 +80,24 @@ class _TitleBarContextPopoverState extends State<TitleBarContextPopover> {
                 targetAnchor: Alignment.bottomRight,
                 followerAnchor: Alignment.topRight,
                 offset: Offset(0, metrics.sp8),
-                child: _PopoverMenu(
-                  modelContext: widget.modelContext,
-                  onSelectModel: (model) {
-                    widget.onUpdate(
-                      widget.modelContext.copyWith(model: model),
-                    );
-                  },
-                  onSelectStack: (stack) {
-                    widget.onUpdate(
-                      widget.modelContext.copyWith(stack: stack),
-                    );
+                child: ModelSelectorMenu(
+                  models: widget.routerModels,
+                  activeModelId: widget.activeModelId,
+                  favoriteModelIds: widget.favoriteModelIds,
+                  onToggleFavorite: widget.onToggleFavorite ?? (_) {},
+                  onSelectModel: (modelId) {
+                    widget.onSelectModel?.call(modelId);
                     _portalController.hide();
                   },
+                  footer: _StackSection(
+                    currentStack: widget.modelContext.stack,
+                    onSelectStack: (stack) {
+                      widget.onUpdate(
+                        widget.modelContext.copyWith(stack: stack),
+                      );
+                      _portalController.hide();
+                    },
+                  ),
                 ),
               ),
             ],
@@ -79,45 +114,57 @@ class _TitleBarContextPopoverState extends State<TitleBarContextPopover> {
               onTap: _portalController.toggle,
               child: Tooltip(
                 message: 'Switch model or workspace stack',
-                child: AnimatedContainer(
-                  duration: metrics.motionOrZero(context, metrics.motionFast),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: metrics.sp8 + metrics.sp4 / 2,
-                    vertical: metrics.sp4,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width < 1400
+                        ? metrics.sp32 * 6
+                        : metrics.sp32 * 10,
                   ),
-                  decoration: BoxDecoration(
-                    color: _hovered ? colors.bgHover : colors.bgSurface,
-                    borderRadius: BorderRadius.circular(metrics.radiusSmall),
-                    border: Border.all(
-                      color:
-                          _hovered ? colors.borderStrong : colors.borderSubtle,
-                      width: metrics.borderWidth,
+                  child: AnimatedContainer(
+                    duration: metrics.motionOrZero(context, metrics.motionFast),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: metrics.sp8 + metrics.sp4 / 2,
+                      vertical: metrics.sp4,
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.sparkles,
-                        size: metrics.iconSm,
-                        color: colors.accentSky,
+                    decoration: BoxDecoration(
+                      color: _hovered ? colors.bgHover : colors.bgSurface,
+                      borderRadius: BorderRadius.circular(metrics.radiusSmall),
+                      border: Border.all(
+                        color: _hovered
+                            ? colors.borderStrong
+                            : colors.borderSubtle,
+                        width: metrics.borderWidth,
                       ),
-                      SizedBox(width: metrics.sp4 + metrics.sp4 / 2),
-                      Text(
-                        '$shortModel • ${widget.modelContext.stack}',
-                        style: typo.micro.copyWith(
-                          color: _hovered
-                              ? colors.textPrimary
-                              : colors.textSecondary,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.sparkles,
+                          size: metrics.iconSm,
+                          color: colors.accentSky,
                         ),
-                      ),
-                      SizedBox(width: metrics.sp4 + metrics.sp4 / 2),
-                      Icon(
-                        LucideIcons.chevronDown,
-                        size: metrics.sp12,
-                        color: colors.textMuted,
-                      ),
-                    ],
+                        SizedBox(width: metrics.sp4 + metrics.sp4 / 2),
+                        Flexible(
+                          child: Text(
+                            '$shortModel • ${widget.modelContext.stack}',
+                            style: typo.micro.copyWith(
+                              color: _hovered
+                                  ? colors.textPrimary
+                                  : colors.textSecondary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        SizedBox(width: metrics.sp4 + metrics.sp4 / 2),
+                        Icon(
+                          LucideIcons.chevronDown,
+                          size: metrics.sp12,
+                          color: colors.textMuted,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -129,15 +176,14 @@ class _TitleBarContextPopoverState extends State<TitleBarContextPopover> {
   }
 }
 
-class _PopoverMenu extends StatelessWidget {
-  const _PopoverMenu({
-    required this.modelContext,
-    required this.onSelectModel,
+/// "TARGET STACK CONTEXT" footer section of the title-bar popover menu.
+class _StackSection extends StatelessWidget {
+  const _StackSection({
+    required this.currentStack,
     required this.onSelectStack,
   });
 
-  final ModelContextConfig modelContext;
-  final ValueChanged<String> onSelectModel;
+  final String currentStack;
   final ValueChanged<String> onSelectStack;
 
   @override
@@ -146,54 +192,33 @@ class _PopoverMenu extends StatelessWidget {
     final metrics = context.wafaMetrics;
     final typo = context.wafaType;
 
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        width: metrics.sp32 * 8 + metrics.sp24,
-        padding: EdgeInsets.all(metrics.sp12),
-        decoration: BoxDecoration(
-          color: colors.bgElevated,
-          borderRadius: BorderRadius.circular(metrics.radiusMedium),
-          border: Border.all(color: colors.borderStrong),
-          boxShadow: metrics.overlayShadow,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: metrics.sp8),
+          child: Divider(
+            height: metrics.borderWidth,
+            thickness: metrics.borderWidth,
+            color: colors.borderSubtle,
+          ),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('REASONING MODEL', style: typo.sectionLabel),
-            SizedBox(height: metrics.sp8),
-            for (final model in kModelOptions)
-              _PopoverOptionRow(
-                label: model,
-                selected: modelContext.model == model,
-                onTap: () => onSelectModel(model),
-              ),
-            Padding(
-              padding: EdgeInsets.symmetric(vertical: metrics.sp8),
-              child: Divider(
-                height: metrics.borderWidth,
-                thickness: metrics.borderWidth,
-                color: colors.borderSubtle,
-              ),
-            ),
-            Text('TARGET STACK CONTEXT', style: typo.sectionLabel),
-            SizedBox(height: metrics.sp8),
-            for (final stack in kStackOptions)
-              _PopoverOptionRow(
-                label: stack,
-                selected: modelContext.stack == stack,
-                onTap: () => onSelectStack(stack),
-              ),
-          ],
-        ),
-      ),
+        Text('TARGET STACK CONTEXT', style: typo.sectionLabel),
+        SizedBox(height: metrics.sp8),
+        for (final stack in kStackOptions)
+          _StackOptionRow(
+            label: stack,
+            selected: currentStack == stack,
+            onTap: () => onSelectStack(stack),
+          ),
+      ],
     );
   }
 }
 
-class _PopoverOptionRow extends StatefulWidget {
-  const _PopoverOptionRow({
+class _StackOptionRow extends StatefulWidget {
+  const _StackOptionRow({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -204,10 +229,10 @@ class _PopoverOptionRow extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<_PopoverOptionRow> createState() => _PopoverOptionRowState();
+  State<_StackOptionRow> createState() => _StackOptionRowState();
 }
 
-class _PopoverOptionRowState extends State<_PopoverOptionRow> {
+class _StackOptionRowState extends State<_StackOptionRow> {
   bool _hovered = false;
 
   @override
@@ -219,8 +244,8 @@ class _PopoverOptionRowState extends State<_PopoverOptionRow> {
     final bg = widget.selected
         ? colors.bgSelected
         : _hovered
-            ? colors.bgHover
-            : Colors.transparent;
+        ? colors.bgHover
+        : Colors.transparent;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,

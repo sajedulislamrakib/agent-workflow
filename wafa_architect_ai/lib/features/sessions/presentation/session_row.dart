@@ -35,8 +35,9 @@ class _SessionRowState extends State<SessionRow> {
   bool _focused = false;
   bool _renaming = false;
 
-  late final TextEditingController _renameController =
-      TextEditingController(text: widget.session.title);
+  late final TextEditingController _renameController = TextEditingController(
+    text: widget.session.title,
+  );
   final FocusNode _renameFocus = FocusNode();
 
   @override
@@ -144,8 +145,8 @@ class _SessionRowState extends State<SessionRow> {
     final bg = widget.selected
         ? colors.bgSelected
         : _hovered
-            ? colors.bgHover
-            : Colors.transparent;
+        ? colors.bgHover
+        : Colors.transparent;
     final titleColor = widget.selected || _hovered
         ? colors.textPrimary
         : colors.textSecondary;
@@ -171,137 +172,146 @@ class _SessionRowState extends State<SessionRow> {
             behavior: HitTestBehavior.opaque,
             onTap: widget.onSelect,
             child: Stack(
-            children: [
-              AnimatedContainer(
-                duration: metrics.motionOrZero(context, metrics.motionStandard),
-                curve: Curves.easeOut,
-                padding: EdgeInsets.symmetric(
-                  horizontal: metrics.sp8 + metrics.sp4 / 2,
-                  vertical: metrics.sp8,
-                ),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(metrics.radiusSmall),
-                  border: _focused
-                      ? Border.all(
-                          color: colors.accentSky,
-                          width: metrics.borderWidth,
-                        )
-                      : null,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(
-                        right: showActions ? metrics.sp32 * 2 : 0,
-                      ),
-                      child: Row(
-                        children: [
-                          if (session.pinned) ...[
-                            Icon(
-                              LucideIcons.pin,
-                              size: metrics.sp12,
-                              color: colors.accentSky,
+              children: [
+                AnimatedContainer(
+                  duration: metrics.motionOrZero(
+                    context,
+                    metrics.motionStandard,
+                  ),
+                  curve: Curves.easeOut,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: metrics.sp8 + metrics.sp4 / 2,
+                    vertical: metrics.sp8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(metrics.radiusSmall),
+                    border: _focused
+                        ? Border.all(
+                            color: colors.accentSky,
+                            width: metrics.borderWidth,
+                          )
+                        : null,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.only(
+                          right: showActions ? metrics.sp32 * 2 : 0,
+                        ),
+                        child: Row(
+                          children: [
+                            if (session.pinned) ...[
+                              Icon(
+                                LucideIcons.pin,
+                                size: metrics.sp12,
+                                color: colors.accentSky,
+                              ),
+                              SizedBox(width: metrics.sp4 + metrics.sp4 / 2),
+                            ],
+                            Expanded(
+                              child: Text(
+                                session.title,
+                                style: typo.bodyMedium.copyWith(
+                                  color: titleColor,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            SizedBox(width: metrics.sp4 + metrics.sp4 / 2),
                           ],
-                          Expanded(
-                            child: Text(
-                              session.title,
-                              style: typo.bodyMedium.copyWith(color: titleColor),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      SizedBox(height: metrics.sp4),
+                      Row(
+                        children: [
+                          WafaChip(
+                            label: session.stack,
+                            tone: widget.selected
+                                ? WafaChipTone.sky
+                                : WafaChipTone.neutral,
+                          ),
+                          SizedBox(width: metrics.sp8),
+                          Text(
+                            session.displayTime,
+                            style: typo.micro.copyWith(
+                              color: colors.textMuted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    SizedBox(height: metrics.sp4),
-                    Row(
-                      children: [
-                        WafaChip(
-                          label: session.stack,
-                          tone: widget.selected
-                              ? WafaChipTone.sky
-                              : WafaChipTone.neutral,
-                        ),
-                        SizedBox(width: metrics.sp8),
-                        Text(
-                          session.displayTime,
-                          style: typo.micro.copyWith(
-                            color: colors.textMuted,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              if (widget.selected)
-                Positioned(
-                  left: 0,
-                  top: metrics.sp4 + metrics.sp4 / 2,
-                  bottom: metrics.sp4 + metrics.sp4 / 2,
-                  child: Container(
-                    width: metrics.accentBarWidth,
-                    decoration: BoxDecoration(
-                      color: colors.accentSky,
-                      borderRadius: BorderRadius.horizontal(
-                        right: Radius.circular(metrics.accentBarWidth),
+                if (widget.selected)
+                  Positioned(
+                    left: 0,
+                    top: metrics.sp4 + metrics.sp4 / 2,
+                    bottom: metrics.sp4 + metrics.sp4 / 2,
+                    child: Container(
+                      width: metrics.accentBarWidth,
+                      decoration: BoxDecoration(
+                        color: colors.accentSky,
+                        borderRadius: BorderRadius.horizontal(
+                          right: Radius.circular(metrics.accentBarWidth),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              if (showActions)
-                Positioned(
-                  right: metrics.sp4 + metrics.sp4 / 2,
-                  top: metrics.sp4 + metrics.sp4 / 2,
-                  child: Container(
-                    padding: EdgeInsets.all(metrics.sp4 / 2),
-                    decoration: BoxDecoration(
-                      color: colors.bgHover.withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(metrics.radiusSmall),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _RowActionIcon(
-                          icon: LucideIcons.pin,
-                          tooltip: session.pinned ? 'Unpin' : 'Pin',
-                          semanticLabel:
-                              '${session.pinned ? 'Unpin' : 'Pin'} ${session.title}',
-                          color: session.pinned
-                              ? colors.accentSky
-                              : colors.textMuted,
-                          hoverColor: colors.textPrimary,
-                          onTap: widget.onTogglePin,
+                if (showActions)
+                  Positioned(
+                    right: metrics.sp4 + metrics.sp4 / 2,
+                    top: metrics.sp4 + metrics.sp4 / 2,
+                    child: Container(
+                      padding: EdgeInsets.all(metrics.sp4 / 2),
+                      decoration: BoxDecoration(
+                        color: colors.bgHover.withValues(alpha: 0.95),
+                        borderRadius: BorderRadius.circular(
+                          metrics.radiusSmall,
                         ),
-                        _RowActionIcon(
-                          icon: LucideIcons.pencil,
-                          tooltip: 'Rename',
-                          semanticLabel: 'Rename ${session.title}',
-                          color: colors.textMuted,
-                          hoverColor: colors.textPrimary,
-                          onTap: _startRename,
-                        ),
-                        _RowActionIcon(
-                          icon: LucideIcons.trash2,
-                          tooltip: 'Delete',
-                          semanticLabel: 'Delete ${session.title}',
-                          color: colors.textMuted,
-                          hoverColor: colors.statusError,
-                          onTap: widget.onDelete,
-                        ),
-                      ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _RowActionIcon(
+                            icon: LucideIcons.pin,
+                            tooltip: session.pinned ? 'Unpin' : 'Pin',
+                            semanticLabel:
+                                '${session.pinned ? 'Unpin' : 'Pin'} ${session.title}',
+                            color: session.pinned
+                                ? colors.accentSky
+                                : colors.textMuted,
+                            hoverColor: colors.textPrimary,
+                            onTap: widget.onTogglePin,
+                          ),
+                          _RowActionIcon(
+                            icon: LucideIcons.pencil,
+                            tooltip: 'Rename',
+                            semanticLabel: 'Rename ${session.title}',
+                            color: colors.textMuted,
+                            hoverColor: colors.textPrimary,
+                            onTap: _startRename,
+                          ),
+                          _RowActionIcon(
+                            icon: LucideIcons.trash2,
+                            tooltip: 'Delete',
+                            semanticLabel: 'Delete ${session.title}',
+                            color: colors.textMuted,
+                            hoverColor: colors.statusError,
+                            onTap: widget.onDelete,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }

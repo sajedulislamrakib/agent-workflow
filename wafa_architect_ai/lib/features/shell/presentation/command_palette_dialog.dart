@@ -4,9 +4,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/constants/layout_limits.dart';
 import '../../../core/theme/wafa_theme.dart';
+import 'palette_result_row.dart';
 import '../../sessions/domain/session_models.dart';
 import '../../workspace/domain/workspace_models.dart';
-import '../application/state_preset_controller.dart';
 
 enum PaletteCategory {
   actions('Actions'),
@@ -45,6 +45,21 @@ class CommandPaletteResult {
 
 /// 560px Cmd+K modal grouping Actions, Sessions, Workspaces, and Files
 /// with keyboard traversal (Up/Down/Enter/Esc).
+@immutable
+class PaletteActionItem {
+  const PaletteActionItem({
+    required this.id,
+    required this.label,
+    this.shortcut,
+    this.description,
+  });
+
+  final String id;
+  final String label;
+  final String? shortcut;
+  final String? description;
+}
+
 class CommandPaletteDialog extends StatefulWidget {
   const CommandPaletteDialog({
     super.key,
@@ -102,9 +117,11 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
     bool matches(String text) => q.isEmpty || text.toLowerCase().contains(q);
 
     final actionResults = widget.actions
-        .where((a) =>
-            matches(a.label) ||
-            (a.description != null && matches(a.description!)))
+        .where(
+          (a) =>
+              matches(a.label) ||
+              (a.description != null && matches(a.description!)),
+        )
         .map(
           (a) => CommandPaletteResult(
             category: PaletteCategory.actions,
@@ -132,10 +149,10 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
         .toList(growable: false);
 
     final workspaceResults = widget.workspaces
-        .where((w) =>
-            matches(w.name) ||
-            matches(w.description) ||
-            w.stack.any(matches))
+        .where(
+          (w) =>
+              matches(w.name) || matches(w.description) || w.stack.any(matches),
+        )
         .take(5)
         .map(
           (w) => CommandPaletteResult(
@@ -303,15 +320,14 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                                 isDense: true,
                                 border: InputBorder.none,
                                 contentPadding: EdgeInsets.zero,
-                                hintText:
-                                    'Search sessions, workspaces, files, or actions...',
+                                hintText: 'Search sessions, workspaces, files, or actions...',
                                 hintStyle: typo.body.copyWith(
                                   color: colors.textMuted,
                                 ),
                               ),
                             ),
                           ),
-                          _KbdTag(label: 'Esc'),
+                          KbdTag(label: 'Esc'),
                         ],
                       ),
                     ),
@@ -343,7 +359,8 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                                       Padding(
                                         padding: EdgeInsets.symmetric(
                                           horizontal: metrics.sp8,
-                                          vertical: metrics.sp4 + metrics.sp4 / 2,
+                                          vertical:
+                                              metrics.sp4 + metrics.sp4 / 2,
                                         ),
                                         child: Text(
                                           category.label.toUpperCase(),
@@ -351,18 +368,20 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                                         ),
                                       ),
                                       for (final item in grouped[category]!)
-                                        _PaletteRow(
+                                        PaletteResultRow(
                                           item: item,
                                           index: runningIndex++,
                                           selected:
-                                              (runningIndex - 1) == _activeIndex,
+                                              (runningIndex - 1) ==
+                                              _activeIndex,
                                           icon: _categoryIcon(item.category),
                                           iconColor: _categoryColor(
                                             colors,
                                             item.category,
                                           ),
-                                          onHover: (idx) =>
-                                              setState(() => _activeIndex = idx),
+                                          onHover: (idx) => setState(
+                                            () => _activeIndex = idx,
+                                          ),
                                           onTap: () {
                                             widget.onExecute(item);
                                             widget.onClose();
@@ -401,113 +420,6 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PaletteRow extends StatelessWidget {
-  const _PaletteRow({
-    required this.item,
-    required this.index,
-    required this.selected,
-    required this.icon,
-    required this.iconColor,
-    required this.onHover,
-    required this.onTap,
-  });
-
-  final CommandPaletteResult item;
-  final int index;
-  final bool selected;
-  final IconData icon;
-  final Color iconColor;
-  final ValueChanged<int> onHover;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.wafaColors;
-    final metrics = context.wafaMetrics;
-    final typo = context.wafaType;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => onHover(index),
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: metrics.sp8 + metrics.sp4 / 2,
-            vertical: metrics.sp8,
-          ),
-          decoration: BoxDecoration(
-            color: selected ? colors.bgSelected : Colors.transparent,
-            borderRadius: BorderRadius.circular(metrics.radiusSmall),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: metrics.iconSm, color: iconColor),
-              SizedBox(width: metrics.sp8 + metrics.sp4 / 2),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.title,
-                      style: typo.bodyMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (item.subtitle != null)
-                      Text(
-                        item.subtitle!,
-                        style: typo.micro,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                  ],
-                ),
-              ),
-              if (item.shortcut != null) ...[
-                SizedBox(width: metrics.sp8),
-                _KbdTag(label: item.shortcut!),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _KbdTag extends StatelessWidget {
-  const _KbdTag({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.wafaColors;
-    final metrics = context.wafaMetrics;
-    final typo = context.wafaType;
-
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: metrics.sp4 + metrics.sp4 / 2,
-        vertical: metrics.sp4 / 2,
-      ),
-      decoration: BoxDecoration(
-        color: colors.bgSurface,
-        borderRadius: BorderRadius.circular(metrics.sp4),
-        border: Border.all(color: colors.borderStrong),
-      ),
-      child: Text(
-        label,
-        style: typo.codeSmall.copyWith(
-          fontSize: typo.micro.fontSize,
-          color: colors.textSecondary,
         ),
       ),
     );

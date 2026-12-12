@@ -7,6 +7,7 @@ import 'package:window_manager/window_manager.dart';
 import '../../../core/constants/layout_limits.dart';
 import '../../../core/theme/wafa_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../engine/domain/agent_role.dart';
 import '../domain/shell_models.dart';
 import 'title_bar_context_popover.dart';
 
@@ -29,6 +30,11 @@ class WafaTitleBar extends StatefulWidget {
     required this.onOpenCommandPalette,
     this.isDarkMode = true,
     this.onToggleTheme,
+    this.routerModels = const [],
+    this.activeModelId,
+    this.onSelectModel,
+    this.favoriteModelIds = const {},
+    this.onToggleFavorite,
   });
 
   final String sessionTitle;
@@ -45,6 +51,13 @@ class WafaTitleBar extends StatefulWidget {
   final VoidCallback onOpenCommandPalette;
   final bool isDarkMode;
   final VoidCallback? onToggleTheme;
+  final List<RouterModel> routerModels;
+  final String? activeModelId;
+
+  /// `null` = Auto Smart Routing (`POST /api/models/select {"modelId": null}`).
+  final ValueChanged<String?>? onSelectModel;
+  final Set<String> favoriteModelIds;
+  final ValueChanged<String>? onToggleFavorite;
 
   @override
   State<WafaTitleBar> createState() => _WafaTitleBarState();
@@ -52,8 +65,9 @@ class WafaTitleBar extends StatefulWidget {
 
 class _WafaTitleBarState extends State<WafaTitleBar> {
   bool _editingTitle = false;
-  late final TextEditingController _titleController =
-      TextEditingController(text: widget.sessionTitle);
+  late final TextEditingController _titleController = TextEditingController(
+    text: widget.sessionTitle,
+  );
   final FocusNode _titleFocus = FocusNode();
 
   @override
@@ -140,8 +154,7 @@ class _WafaTitleBarState extends State<WafaTitleBar> {
             icon: LucideIcons.panelLeft,
             tooltip: 'Toggle Sidebar',
             shortcut: 'Cmd+B',
-            semanticLabel:
-                widget.sidebarOpen ? 'Hide Sidebar' : 'Show Sidebar',
+            semanticLabel: widget.sidebarOpen ? 'Hide Sidebar' : 'Show Sidebar',
             onPressed: widget.onToggleSidebar,
           ),
           SizedBox(width: metrics.sp8),
@@ -170,17 +183,32 @@ class _WafaTitleBarState extends State<WafaTitleBar> {
             ),
           ),
           SizedBox(width: metrics.sp12),
-          WafaStatusPill(
-            connected: widget.engineConnected,
-            label: widget.engineConnected
-                ? 'Connected to Local Engine • ${widget.modelContext.endpoint}'
-                : 'Engine offline',
-            onRetry: widget.onRetryEngine,
+          ConstrainedBox(
+            // At the 1200px minimum window the full status sentence crowds
+            // the title bar; cap the pill so its label ellipsizes instead
+            // of overflowing the Row.
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width < 1400
+                  ? metrics.sp32 * 6
+                  : metrics.sp32 * 12,
+            ),
+            child: WafaStatusPill(
+              connected: widget.engineConnected,
+              label: widget.engineConnected
+                  ? 'Connected to Local Engine • ${widget.modelContext.endpoint}'
+                  : 'Engine offline',
+              onRetry: widget.onRetryEngine,
+            ),
           ),
           SizedBox(width: metrics.sp8),
           TitleBarContextPopover(
             modelContext: widget.modelContext,
             onUpdate: widget.onUpdateModelContext,
+            routerModels: widget.routerModels,
+            activeModelId: widget.activeModelId,
+            onSelectModel: widget.onSelectModel,
+            favoriteModelIds: widget.favoriteModelIds,
+            onToggleFavorite: widget.onToggleFavorite,
           ),
           SizedBox(width: metrics.sp12),
           WafaButton(
@@ -257,9 +285,7 @@ class _TitleEditor extends StatelessWidget {
     final typo = context.wafaType;
 
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): onCancel,
-      },
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onCancel},
       child: Container(
         width: metrics.sp32 * 7 + metrics.sp16,
         height: metrics.compactHeight,

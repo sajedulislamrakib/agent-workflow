@@ -23,8 +23,6 @@ class SessionsSidebar extends StatelessWidget {
     required this.onRenameSession,
     required this.onDeleteSession,
     required this.onOpenSettings,
-    required this.onToggleStateSwitcher,
-    this.hasNonIdlePreset = false,
     this.isLoading = false,
   });
 
@@ -40,8 +38,6 @@ class SessionsSidebar extends StatelessWidget {
   final void Function(String id, String title) onRenameSession;
   final ValueChanged<String> onDeleteSession;
   final VoidCallback onOpenSettings;
-  final VoidCallback onToggleStateSwitcher;
-  final bool hasNonIdlePreset;
   final bool isLoading;
 
   @override
@@ -79,9 +75,7 @@ class SessionsSidebar extends StatelessWidget {
               onChanged: onSearchChanged,
             ),
           ),
-          Expanded(
-            child: _buildListBody(context, groups),
-          ),
+          Expanded(child: _buildListBody(context, groups)),
           Container(
             padding: EdgeInsets.symmetric(
               horizontal: metrics.sp8 + metrics.sp4 / 2,
@@ -105,19 +99,6 @@ class SessionsSidebar extends StatelessWidget {
                   onPressed: onOpenSettings,
                 ),
                 SizedBox(width: metrics.sp4),
-                WafaButton(
-                  variant: WafaButtonVariant.secondary,
-                  compact: true,
-                  icon: LucideIcons.slidersHorizontal,
-                  label: 'States',
-                  tooltip: 'Switch UI preview state',
-                  foregroundOverride:
-                      hasNonIdlePreset ? colors.accentAmber : null,
-                  borderColorOverride: hasNonIdlePreset
-                      ? colors.tintBorder(colors.accentAmber)
-                      : null,
-                  onPressed: onToggleStateSwitcher,
-                ),
                 const Spacer(),
                 Text(
                   'v1.4.2',
@@ -164,8 +145,7 @@ class SessionsSidebar extends StatelessWidget {
         compact: true,
         icon: LucideIcons.messageSquarePlus,
         title: 'No discussions yet',
-        description:
-            'Start an architecture review, scaffold a workspace, or inspect a repository.',
+        description: 'Start an architecture review, scaffold a workspace, or inspect a repository.',
         action: WafaButton(
           variant: WafaButtonVariant.secondary,
           compact: true,
@@ -237,10 +217,7 @@ class SessionsSidebar extends StatelessWidget {
 }
 
 class _SkeletonSessionCard extends StatelessWidget {
-  const _SkeletonSessionCard({
-    required this.colors,
-    required this.metrics,
-  });
+  const _SkeletonSessionCard({required this.colors, required this.metrics});
 
   final WafaColors colors;
   final WafaMetrics metrics;

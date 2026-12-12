@@ -36,30 +36,30 @@ class _WafaChipState extends State<WafaChip> {
 
     final (bg, fg, border) = switch (widget.tone) {
       WafaChipTone.neutral => (
-          colors.bgElevated,
-          colors.textSecondary,
-          colors.borderSubtle,
-        ),
+        colors.bgElevated,
+        colors.textSecondary,
+        colors.borderSubtle,
+      ),
       WafaChipTone.sky => (
-          colors.tintFill(colors.accentSky),
-          colors.accentSky,
-          colors.tintBorder(colors.accentSky),
-        ),
+        colors.tintFill(colors.accentSky),
+        colors.accentSky,
+        colors.tintBorder(colors.accentSky),
+      ),
       WafaChipTone.amber => (
-          colors.tintFill(colors.accentAmber),
-          colors.accentAmber,
-          colors.tintBorder(colors.accentAmber),
-        ),
+        colors.tintFill(colors.accentAmber),
+        colors.accentAmber,
+        colors.tintBorder(colors.accentAmber),
+      ),
       WafaChipTone.success => (
-          colors.tintFill(colors.statusSuccess),
-          colors.statusSuccess,
-          colors.tintBorder(colors.statusSuccess),
-        ),
+        colors.tintFill(colors.statusSuccess),
+        colors.statusSuccess,
+        colors.tintBorder(colors.statusSuccess),
+      ),
       WafaChipTone.error => (
-          colors.tintFill(colors.statusError),
-          colors.statusError,
-          colors.tintBorder(colors.statusError),
-        ),
+        colors.tintFill(colors.statusError),
+        colors.statusError,
+        colors.tintBorder(colors.statusError),
+      ),
     };
 
     final interactive = widget.onTap != null;
@@ -68,10 +68,12 @@ class _WafaChipState extends State<WafaChip> {
     final resolvedBorder = _focused
         ? colors.accentSky
         : interactive && _hovered
-            ? colors.borderStrong
-            : border;
+        ? colors.borderStrong
+        : border;
 
-    final horizontalPad = interactive ? metrics.sp8 : metrics.sp4 + metrics.sp4 / 2;
+    final horizontalPad = interactive
+        ? metrics.sp8
+        : metrics.sp4 + metrics.sp4 / 2;
     final verticalPad = metrics.sp4 / 2;
 
     final chipBody = AnimatedContainer(
@@ -89,6 +91,8 @@ class _WafaChipState extends State<WafaChip> {
           width: _focused ? metrics.accentBarWidth : metrics.borderWidth,
         ),
       ),
+      // NOTE: no LayoutBuilder — intrinsic-measuring ancestors (Material
+      // dialogs, OverflowBar) throw on LayoutBuilder descendants.
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -138,10 +142,7 @@ class _WafaChipState extends State<WafaChip> {
             },
           ),
         },
-        child: GestureDetector(
-          onTap: widget.onTap,
-          child: chipBody,
-        ),
+        child: GestureDetector(onTap: widget.onTap, child: chipBody),
       ),
     );
   }

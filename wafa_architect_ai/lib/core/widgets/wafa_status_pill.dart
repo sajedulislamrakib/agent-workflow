@@ -27,41 +27,45 @@ class WafaStatusPill extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(
-          liveRegion: true,
-          label: label,
-          child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: metrics.sp8 + metrics.sp4 / 2,
-              vertical: metrics.sp4,
-            ),
-            decoration: BoxDecoration(
-              color: colors.tintFill(accent),
-              borderRadius: BorderRadius.circular(metrics.radiusSmall),
-              border: Border.all(
-                color: colors.tintBorder(accent),
-                width: metrics.borderWidth,
+        Flexible(
+          child: Semantics(
+            liveRegion: true,
+            label: label,
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: metrics.sp8 + metrics.sp4 / 2,
+                vertical: metrics.sp4,
               ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: metrics.dotSize,
-                  height: metrics.dotSize,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    shape: BoxShape.circle,
+              decoration: BoxDecoration(
+                color: colors.tintFill(accent),
+                borderRadius: BorderRadius.circular(metrics.radiusSmall),
+                border: Border.all(
+                  color: colors.tintBorder(accent),
+                  width: metrics.borderWidth,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: metrics.dotSize,
+                    height: metrics.dotSize,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
-                SizedBox(width: metrics.sp8),
-                Text(
-                  label,
-                  style: typo.micro.copyWith(color: accent),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                  SizedBox(width: metrics.sp8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: typo.micro.copyWith(color: accent),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

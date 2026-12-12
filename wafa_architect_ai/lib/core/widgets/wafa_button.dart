@@ -53,7 +53,9 @@ class _WafaButtonState extends State<WafaButton> {
     final enabled = widget.onPressed != null;
 
     final isIcon = widget.variant == WafaButtonVariant.icon;
-    final height = widget.compact ? metrics.compactHeight : metrics.controlHeight;
+    final height = widget.compact
+        ? metrics.compactHeight
+        : metrics.controlHeight;
     final width = isIcon ? height : null;
 
     Color bgColor;
@@ -66,36 +68,43 @@ class _WafaButtonState extends State<WafaButton> {
         bgColor = _pressed
             ? colors.accentSky.withValues(alpha: 0.85)
             : _hovered
-                ? Color.lerp(
-                    colors.accentSky,
-                    isLight ? colors.bgBase : colors.textPrimary,
-                    isLight ? 0.14 : 0.16,
-                  )!
-                : colors.accentSky;
+            ? Color.lerp(
+                colors.accentSky,
+                isLight ? colors.bgBase : colors.textPrimary,
+                isLight ? 0.14 : 0.16,
+              )!
+            : colors.accentSky;
         fgColor = colors.bgBase;
         borderColor = colors.accentSky;
       case WafaButtonVariant.secondary:
         bgColor = _hovered ? colors.bgHover : colors.bgElevated;
         fgColor = widget.foregroundOverride ?? colors.textPrimary;
-        borderColor = widget.borderColorOverride ??
+        borderColor =
+            widget.borderColorOverride ??
             (_hovered ? colors.borderStrong : colors.borderStrong);
       case WafaButtonVariant.ghost:
         bgColor = widget.active
             ? colors.bgElevated
             : _hovered
-                ? colors.bgHover
-                : Colors.transparent;
-        fgColor = widget.foregroundOverride ??
-            (widget.active || _hovered ? colors.textPrimary : colors.textSecondary);
+            ? colors.bgHover
+            : Colors.transparent;
+        fgColor =
+            widget.foregroundOverride ??
+            (widget.active || _hovered
+                ? colors.textPrimary
+                : colors.textSecondary);
         borderColor = widget.borderColorOverride ?? Colors.transparent;
       case WafaButtonVariant.icon:
         bgColor = widget.active
             ? colors.bgElevated
             : _hovered
-                ? colors.bgHover
-                : Colors.transparent;
-        fgColor = widget.foregroundOverride ??
-            (widget.active || _hovered ? colors.textPrimary : colors.textSecondary);
+            ? colors.bgHover
+            : Colors.transparent;
+        fgColor =
+            widget.foregroundOverride ??
+            (widget.active || _hovered
+                ? colors.textPrimary
+                : colors.textSecondary);
         borderColor = widget.borderColorOverride ?? Colors.transparent;
     }
 
@@ -106,10 +115,15 @@ class _WafaButtonState extends State<WafaButton> {
     final horizontalPadding = isIcon
         ? 0.0
         : widget.compact
-            ? metrics.sp8 + metrics.sp4 / 2
-            : metrics.sp12;
+        ? metrics.sp8 + metrics.sp4 / 2
+        : metrics.sp12;
 
-    Widget content = widget.child ??
+    // NOTE: no LayoutBuilder here — Material dialogs/popovers measure
+    // children intrinsically (IntrinsicWidth, OverflowBar), and
+    // LayoutBuilder throws under intrinsic queries. A plain ellipsis
+    // Text is intrinsic-safe in every context.
+    Widget content =
+        widget.child ??
         Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -134,7 +148,9 @@ class _WafaButtonState extends State<WafaButton> {
       label: widget.semanticLabel ?? widget.label ?? widget.tooltip,
       child: FocusableActionDetector(
         enabled: enabled,
-        mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        mouseCursor: enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
         onShowHoverHighlight: (v) => setState(() => _hovered = v),
         onShowFocusHighlight: (v) => setState(() => _focused = v),
         actions: {
@@ -165,7 +181,9 @@ class _WafaButtonState extends State<WafaButton> {
                 borderRadius: BorderRadius.circular(metrics.radiusSmall),
                 border: Border.all(
                   color: borderColor,
-                  width: _focused ? metrics.accentBarWidth : metrics.borderWidth,
+                  width: _focused
+                      ? metrics.accentBarWidth
+                      : metrics.borderWidth,
                 ),
               ),
               alignment: Alignment.center,

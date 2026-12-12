@@ -37,6 +37,10 @@ class ToggleThemeIntent extends Intent {
   const ToggleThemeIntent();
 }
 
+class ToggleSettingsIntent extends Intent {
+  const ToggleSettingsIntent();
+}
+
 /// Global macOS keyboard shortcuts mapped to Intents.
 Map<ShortcutActivator, Intent> buildWafaShortcuts() {
   return const {
@@ -54,5 +58,7 @@ Map<ShortcutActivator, Intent> buildWafaShortcuts() {
         CopyActiveFileIntent(),
     SingleActivator(LogicalKeyboardKey.keyL, meta: true, shift: true):
         ToggleThemeIntent(),
+    SingleActivator(LogicalKeyboardKey.comma, meta: true):
+        ToggleSettingsIntent(),
   };
 }

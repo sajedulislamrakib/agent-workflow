@@ -4,11 +4,7 @@ import '../theme/wafa_theme.dart';
 
 /// Soft pulsing skeleton placeholder line that respects OS reduce-motion.
 class WafaSkeletonLine extends StatefulWidget {
-  const WafaSkeletonLine({
-    super.key,
-    this.width,
-    this.height,
-  });
+  const WafaSkeletonLine({super.key, this.width, this.height});
 
   final double? width;
   final double? height;
@@ -29,9 +25,10 @@ class _WafaSkeletonLineState extends State<WafaSkeletonLine>
       vsync: this,
       duration: const Duration(milliseconds: 1500),
     );
-    _opacity = Tween<double>(begin: 0.45, end: 0.85).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
+    _opacity = Tween<double>(
+      begin: 0.45,
+      end: 0.85,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
   }
 
   @override

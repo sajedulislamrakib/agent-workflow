@@ -1,12 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wafa_architect_ai/features/agile/application/backlog_controller.dart';
+import 'fakes/mock_agile_repository.dart';
 import 'package:wafa_architect_ai/features/engine/application/engine_controller.dart';
-import 'package:wafa_architect_ai/features/engine/data/mock_agent_repository.dart';
+import 'package:wafa_architect_ai/features/engine/application/model_router_controller.dart';
+import 'fakes/mock_agent_repository.dart';
+import 'fakes/mock_model_router_repository.dart';
+import 'package:wafa_architect_ai/features/mcp/application/mcp_controller.dart';
+import 'fakes/mock_mcp_repository.dart';
+import 'package:wafa_architect_ai/features/orchestrator/application/orchestrator_controller.dart';
+import 'fakes/mock_orchestrator_repository.dart';
 import 'package:wafa_architect_ai/features/sessions/application/sessions_controller.dart';
-import 'package:wafa_architect_ai/features/sessions/data/mock_session_repository.dart';
+import 'fakes/mock_session_repository.dart';
 import 'package:wafa_architect_ai/features/workspace/application/workspace_controller.dart';
-import 'package:wafa_architect_ai/features/workspace/data/mock_workspace_repository.dart';
+import 'package:wafa_architect_ai/features/workspace/application/worktree_controller.dart';
+import 'fakes/mock_workspace_repository.dart';
+import 'fakes/mock_worktree_repository.dart';
 import 'package:wafa_architect_ai/main.dart';
 
 void main() {
@@ -27,6 +37,17 @@ void main() {
           sessionRepositoryProvider.overrideWithValue(
             const MockSessionRepository(),
           ),
+          modelRouterRepositoryProvider.overrideWithValue(
+            MockModelRouterRepository(),
+          ),
+          worktreeRepositoryProvider.overrideWithValue(MockWorktreeRepository()),
+          agileRepositoryProvider.overrideWithValue(MockAgileRepository()),
+          mcpRepositoryProvider.overrideWithValue(MockMcpRepository()),
+          budgetRepositoryProvider.overrideWithValue(MockMcpRepository()),
+          orchestratorRepositoryProvider
+              .overrideWithValue(MockOrchestratorRepository()),
+          approvalRepositoryProvider
+              .overrideWithValue(MockOrchestratorRepository()),
         ],
         child: const WafaArchitectApp(),
       ),

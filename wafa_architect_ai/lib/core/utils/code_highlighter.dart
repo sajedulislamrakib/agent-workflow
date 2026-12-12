@@ -11,14 +11,8 @@ final Highlight wafaHighlightEngine = Highlight()
 Map<String, TextStyle> buildWafaHighlightTheme(WafaColors colors) {
   return {
     'root': TextStyle(color: colors.textPrimary),
-    'comment': TextStyle(
-      color: colors.textMuted,
-      fontStyle: FontStyle.italic,
-    ),
-    'quote': TextStyle(
-      color: colors.textMuted,
-      fontStyle: FontStyle.italic,
-    ),
+    'comment': TextStyle(color: colors.textMuted, fontStyle: FontStyle.italic),
+    'quote': TextStyle(color: colors.textMuted, fontStyle: FontStyle.italic),
     'keyword': TextStyle(color: colors.accentSky),
     'selector-tag': TextStyle(color: colors.accentSky),
     'doctag': TextStyle(color: colors.accentSky),
@@ -185,10 +179,7 @@ class _CodeLineRowState extends State<_CodeLineRow> {
 
   @override
   Widget build(BuildContext context) {
-    final textWidget = Text.rich(
-      widget.span,
-      softWrap: widget.wrapLines,
-    );
+    final textWidget = Text.rich(widget.span, softWrap: widget.wrapLines);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -211,10 +202,7 @@ class _CodeLineRowState extends State<_CodeLineRow> {
                   ),
                 ),
               ),
-            if (widget.wrapLines)
-              Flexible(child: textWidget)
-            else
-              textWidget,
+            if (widget.wrapLines) Flexible(child: textWidget) else textWidget,
           ],
         ),
       ),

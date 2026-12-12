@@ -9,6 +9,8 @@ import '../domain/shell_models.dart';
 
 const String _kLayoutPrefsKey = 'wafa_architect_layout_v1';
 const String _kEndpointPrefsKey = 'wafa_architect_endpoint_v1';
+const String _kModelIdPrefsKey = 'wafa_architect_model_id_v1';
+const String _kFastModePrefsKey = 'wafa_architect_fast_mode_v1';
 
 /// Overridden in [main] with an initialized [SharedPreferences] instance.
 /// Defaults to null in isolated widget tests without disk storage.
@@ -89,10 +91,18 @@ class ModelContextController extends Notifier<ModelContextConfig> {
   ModelContextConfig build() {
     final prefs = ref.watch(sharedPreferencesProvider);
     final savedEndpoint = prefs?.getString(_kEndpointPrefsKey);
+    final savedModelId = prefs?.getString(_kModelIdPrefsKey);
+    final savedFastMode = prefs?.getBool(_kFastModePrefsKey) ?? false;
+    final modelId = (savedModelId != null && savedModelId.isNotEmpty)
+        ? savedModelId
+        : kDefaultModelId;
     return ModelContextConfig(
       endpoint: (savedEndpoint != null && savedEndpoint.isNotEmpty)
           ? savedEndpoint
           : 'localhost:3333',
+      modelId: modelId,
+      model: modelPresetForId(modelId).label,
+      fastMode: savedFastMode,
     );
   }
 
@@ -101,6 +111,8 @@ class ModelContextController extends Notifier<ModelContextConfig> {
     final prefs = ref.read(sharedPreferencesProvider);
     if (prefs != null) {
       unawaited(prefs.setString(_kEndpointPrefsKey, next.endpoint));
+      unawaited(prefs.setString(_kModelIdPrefsKey, next.modelId));
+      unawaited(prefs.setBool(_kFastModePrefsKey, next.fastMode));
     }
   }
 }

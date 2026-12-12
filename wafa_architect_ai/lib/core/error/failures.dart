@@ -19,17 +19,16 @@ final class TimeoutFailure extends Failure {
 }
 
 final class ServerFailure extends Failure {
-  const ServerFailure({
-    required super.message,
-    super.code,
-    this.statusCode,
-  });
+  const ServerFailure({required super.message, super.code, this.statusCode});
 
   final int? statusCode;
 }
 
 final class CancelledFailure extends Failure {
-  const CancelledFailure({super.message = 'Request cancelled by user', super.code});
+  const CancelledFailure({
+    super.message = 'Request cancelled by user',
+    super.code,
+  });
 }
 
 final class ParseFailure extends Failure {

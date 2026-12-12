@@ -125,6 +125,50 @@ class OpenFileTab {
   }
 }
 
+/// A detected backend/data source for the active global project.
+@immutable
+class DetectedBackend {
+  const DetectedBackend({
+    required this.type,
+    required this.framework,
+    this.endpoint,
+    this.envKeysFound = const [],
+    this.hasLiveReadAccess = false,
+  });
+
+  final String type;
+  final String framework;
+  final String? endpoint;
+  final List<String> envKeysFound;
+  final bool hasLiveReadAccess;
+
+  String get label => framework.isNotEmpty ? framework : type;
+}
+
+/// Result of `GET /api/project/backend-info?root=...`.
+@immutable
+class ProjectBackendInfo {
+  const ProjectBackendInfo({
+    required this.activeProjectPath,
+    required this.detectedBackends,
+  });
+
+  final String activeProjectPath;
+  final List<DetectedBackend> detectedBackends;
+}
+
+/// Result of `POST /api/project/open` and `GET /api/project/tree?root=...`.
+@immutable
+class ProjectTree {
+  const ProjectTree({
+    required this.activeProjectPath,
+    required this.files,
+  });
+
+  final String activeProjectPath;
+  final List<String> files;
+}
+
 /// Tree manipulation helpers.
 abstract final class WorkspaceTreeUtils {
   static List<FileNode> flattenFiles(List<FileNode> nodes) {
@@ -236,5 +280,54 @@ abstract final class WorkspaceTreeUtils {
     if (lower.endsWith('.swift')) return 'swift';
     if (lower.endsWith('.sh') || lower.endsWith('.zsh')) return 'bash';
     return 'plaintext';
+  }
+
+  /// Builds a deferred (content-free) file tree from a flat list of relative paths.
+  static List<FileNode> buildTreeFromPaths(List<String> paths) {
+    var tree = const <FileNode>[];
+    for (final relPath in paths) {
+      tree = upsertFileInTree(
+        tree,
+        relPath,
+        '',
+        inferLanguage(relPath),
+        statusFlag: FileStatusFlag.none,
+        deferContent: true,
+      );
+    }
+    return tree;
+  }
+
+  /// Heuristically infers the project stack from a flat list of relative paths.
+  static List<String> inferStackFromPaths(List<String> filePaths) {
+    final stack = <String>[];
+    final hasPubspec = filePaths.any((f) => f == 'pubspec.yaml');
+    final hasPackageJson = filePaths.any((f) => f == 'package.json');
+    final hasNext = filePaths.any(
+      (f) => f.startsWith('next.config') || f.contains('src/app/layout.tsx'),
+    );
+    final hasSupabase = filePaths.any((f) => f.startsWith('supabase/'));
+
+    if (hasPubspec) {
+      stack.addAll(['Flutter', 'Dart']);
+    }
+    if (hasNext) {
+      stack.add('Next.js');
+    } else if (hasPackageJson) {
+      stack.add('Node.js');
+    }
+    if (hasSupabase) {
+      stack.add('Supabase');
+    }
+    return stack.isEmpty ? const ['Project'] : stack;
+  }
+
+  /// Rejects absolute paths, null bytes, and `..` traversal segments.
+  static bool isSafeRelativePath(String path) {
+    if (path.trim().isEmpty || path.contains('\u0000')) return false;
+    final normalized = path.replaceAll('\\', '/');
+    if (normalized.startsWith('/')) return false;
+    final segments = normalized.split('/');
+    return !segments.contains('..');
   }
 }

@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/wafa_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import 'first_run_ollama_card.dart';
 
 class WelcomeSuggestionItem {
   const WelcomeSuggestionItem({
@@ -25,42 +26,37 @@ const List<WelcomeSuggestionItem> kWelcomeSuggestionCards = [
     id: 'sug-scaffold',
     title: 'Scaffold an app',
     subtitle: 'Generate a 4-phase Flutter + Supabase architecture blueprint',
-    prompt:
-        'Propose a 4-phase Blueprint to scaffold an offline-first Flutter macOS dashboard with Supabase auth.',
+    prompt: 'Propose a 4-phase Blueprint to scaffold an offline-first Flutter macOS dashboard with Supabase auth.',
     icon: LucideIcons.layers,
   ),
   WelcomeSuggestionItem(
     id: 'sug-inspect',
     title: 'Inspect a workspace',
-    subtitle: 'Audit files, dependencies, and state boundaries in wafa_architect_ai',
-    prompt:
-        'Inspect the wafa_architect_ai workspace and summarize the ThemeExtension and shell architecture.',
+    subtitle:
+        'Audit files, dependencies, and state boundaries in wafa_architect_ai',
+    prompt: 'Inspect the wafa_architect_ai workspace and summarize the ThemeExtension and shell architecture.',
     icon: LucideIcons.folderSearch,
   ),
   WelcomeSuggestionItem(
     id: 'sug-review',
     title: 'Review architecture',
-    subtitle: 'Stress-test your SSE AgentEvent contract and error recovery flow',
-    prompt:
-        'Review lib/features/engine/domain/agent_event.dart for reconnect safety and cancellation edge cases.',
+    subtitle:
+        'Stress-test your SSE AgentEvent contract and error recovery flow',
+    prompt: 'Review lib/features/engine/domain/agent_event.dart for reconnect safety and cancellation edge cases.',
     icon: LucideIcons.code2,
   ),
   WelcomeSuggestionItem(
     id: 'sug-research',
     title: 'Research a package',
     subtitle: 'Compare pub.dev desktop packages for split views and code highlighting',
-    prompt:
-        'Compare re_highlight vs flutter_highlight and multi_split_view for a 60fps macOS Flutter editor.',
+    prompt: 'Compare re_highlight vs flutter_highlight and multi_split_view for a 60fps macOS Flutter editor.',
     icon: LucideIcons.bookOpen,
   ),
 ];
 
 /// Empty-session welcome canvas with Wafa mark and 4 interactive starter cards.
 class ChatEmptyState extends StatelessWidget {
-  const ChatEmptyState({
-    super.key,
-    required this.onSelectPrompt,
-  });
+  const ChatEmptyState({super.key, required this.onSelectPrompt});
 
   final ValueChanged<String> onSelectPrompt;
 
@@ -71,7 +67,7 @@ class ChatEmptyState extends StatelessWidget {
 
     return Center(
       child: Padding(
-        padding: EdgeInsets.symmetric(vertical: metrics.sp32),
+        padding: EdgeInsets.symmetric(vertical: metrics.sp24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -91,24 +87,36 @@ class ChatEmptyState extends StatelessWidget {
                 style: typo.small.copyWith(fontSize: typo.bodyMedium.fontSize),
               ),
             ),
-            SizedBox(height: metrics.sp24),
+            SizedBox(height: metrics.sp20),
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: metrics.sp32 * 20),
-              child: GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: metrics.sp12,
-                mainAxisSpacing: metrics.sp12,
-                childAspectRatio: 2.5,
-                children: [
-                  for (final card in kWelcomeSuggestionCards)
-                    _SuggestionCard(
-                      card: card,
-                      onTap: () => onSelectPrompt(card.prompt),
-                    ),
-                ],
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // One column on narrow canvases so cards keep their
+                  // readable aspect instead of crushing subtitle text.
+                  final singleColumn = constraints.maxWidth < 560;
+                  return GridView.count(
+                    crossAxisCount: singleColumn ? 1 : 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisSpacing: metrics.sp12,
+                    mainAxisSpacing: metrics.sp12,
+                    childAspectRatio: singleColumn ? 4.2 : 2.5,
+                    children: [
+                      for (final card in kWelcomeSuggestionCards)
+                        _SuggestionCard(
+                          card: card,
+                          onTap: () => onSelectPrompt(card.prompt),
+                        ),
+                    ],
+                  );
+                },
               ),
+            ),
+            SizedBox(height: metrics.sp16),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: metrics.sp32 * 20),
+              child: const FirstRunOllamaCard(),
             ),
           ],
         ),
@@ -118,10 +126,7 @@ class ChatEmptyState extends StatelessWidget {
 }
 
 class _SuggestionCard extends StatefulWidget {
-  const _SuggestionCard({
-    required this.card,
-    required this.onTap,
-  });
+  const _SuggestionCard({required this.card, required this.onTap});
 
   final WelcomeSuggestionItem card;
   final VoidCallback onTap;
@@ -164,8 +169,8 @@ class _SuggestionCardState extends State<_SuggestionCard> {
               color: _focused
                   ? colors.accentSky
                   : _hovered
-                      ? colors.borderStrong
-                      : colors.borderSubtle,
+                  ? colors.borderStrong
+                  : colors.borderSubtle,
               width: _focused ? metrics.accentBarWidth : metrics.borderWidth,
             ),
           ),
@@ -185,9 +190,7 @@ class _SuggestionCardState extends State<_SuggestionCard> {
                     child: Text(
                       widget.card.title,
                       style: typo.bodyMedium.copyWith(
-                        color: _hovered
-                            ? colors.accentSky
-                            : colors.textPrimary,
+                        color: _hovered ? colors.accentSky : colors.textPrimary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

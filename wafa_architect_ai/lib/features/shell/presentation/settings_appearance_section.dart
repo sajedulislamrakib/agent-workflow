@@ -3,7 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/wafa_theme.dart';
 
-/// Segmented Light / Dark / System selector inside [SettingsModal].
+/// Segmented Light / Dark / System selector for the settings workspace.
 class SettingsAppearanceSection extends StatelessWidget {
   const SettingsAppearanceSection({
     super.key,
@@ -28,7 +28,7 @@ class SettingsAppearanceSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('APPEARANCE', style: typo.sectionLabel),
+        Text('Appearance', style: typo.sectionLabel),
         SizedBox(height: metrics.sp8),
         Row(
           children: [
@@ -81,8 +81,8 @@ class _AppearanceOptionState extends State<_AppearanceOption> {
     final bgColor = widget.selected
         ? colors.bgSelected
         : _hovered
-            ? colors.bgHover
-            : colors.bgSurface;
+        ? colors.bgHover
+        : colors.bgSurface;
     final borderColor = _focused || widget.selected
         ? colors.accentSky
         : colors.borderSubtle;
@@ -110,8 +110,7 @@ class _AppearanceOptionState extends State<_AppearanceOption> {
           child: GestureDetector(
             onTap: widget.onTap,
             child: AnimatedContainer(
-              duration:
-                  disableMotion ? Duration.zero : metrics.motionStandard,
+              duration: disableMotion ? Duration.zero : metrics.motionStandard,
               curve: Curves.easeOut,
               height: metrics.controlHeight,
               padding: EdgeInsets.symmetric(horizontal: metrics.sp12),
@@ -132,12 +131,17 @@ class _AppearanceOptionState extends State<_AppearanceOption> {
                     color: widget.selected ? colors.accentSky : fgColor,
                   ),
                   SizedBox(width: metrics.sp8),
-                  Text(
-                    widget.label,
-                    style: typo.small.copyWith(
-                      color: fgColor,
-                      fontWeight:
-                          widget.selected ? FontWeight.w600 : FontWeight.w500,
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      style: typo.small.copyWith(
+                        color: fgColor,
+                        fontWeight: widget.selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],

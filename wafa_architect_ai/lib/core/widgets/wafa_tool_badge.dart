@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../features/engine/domain/tool_activity.dart';
 import '../theme/wafa_theme.dart';
+import 'tool_visuals.dart';
 
 /// Live tool execution badge supporting queued, running (soft pulse), done, and failed states.
 class WafaToolBadge extends StatefulWidget {
@@ -72,15 +73,6 @@ class _WafaToolBadgeState extends State<WafaToolBadge>
     super.dispose();
   }
 
-  IconData _kindIcon(ToolKind kind) {
-    return switch (kind) {
-      ToolKind.rag => LucideIcons.search,
-      ToolKind.web => LucideIcons.globe,
-      ToolKind.shell => LucideIcons.terminal,
-      ToolKind.read || ToolKind.write => LucideIcons.fileCode2,
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.wafaColors;
@@ -90,51 +82,51 @@ class _WafaToolBadgeState extends State<WafaToolBadge>
 
     final (bg, border, textColor, iconColor) = switch (activity.status) {
       ToolStatus.queued => (
-          colors.bgElevated,
-          colors.borderSubtle,
-          colors.textMuted,
-          colors.textMuted,
-        ),
+        colors.bgElevated,
+        colors.borderSubtle,
+        colors.textMuted,
+        colors.textMuted,
+      ),
       ToolStatus.running => (
-          colors.tintFill(colors.accentSky),
-          colors.tintBorder(colors.accentSky),
-          colors.accentSky,
-          colors.accentSky,
-        ),
+        colors.tintFill(colors.accentSky),
+        colors.tintBorder(colors.accentSky),
+        colors.accentSky,
+        colors.accentSky,
+      ),
       ToolStatus.done => (
-          colors.tintFill(colors.statusSuccess),
-          colors.tintBorder(colors.statusSuccess),
-          colors.textPrimary,
-          colors.statusSuccess,
-        ),
+        colors.tintFill(colors.statusSuccess),
+        colors.tintBorder(colors.statusSuccess),
+        colors.textPrimary,
+        colors.statusSuccess,
+      ),
       ToolStatus.failed => (
-          colors.tintFill(colors.statusError),
-          colors.tintBorder(colors.statusError),
-          colors.statusError,
-          colors.statusError,
-        ),
+        colors.tintFill(colors.statusError),
+        colors.tintBorder(colors.statusError),
+        colors.statusError,
+        colors.statusError,
+      ),
     };
 
     final statusIcon = switch (activity.status) {
       ToolStatus.queued => Icon(
-          LucideIcons.clock,
-          size: metrics.iconSm,
-          color: iconColor,
-        ),
+        LucideIcons.clock,
+        size: metrics.iconSm,
+        color: iconColor,
+      ),
       ToolStatus.running => _SpinningLoaderIcon(
-          size: metrics.iconSm,
-          color: iconColor,
-        ),
+        size: metrics.iconSm,
+        color: iconColor,
+      ),
       ToolStatus.done => Icon(
-          LucideIcons.checkCircle2,
-          size: metrics.iconSm,
-          color: iconColor,
-        ),
+        LucideIcons.checkCircle2,
+        size: metrics.iconSm,
+        color: iconColor,
+      ),
       ToolStatus.failed => Icon(
-          LucideIcons.alertCircle,
-          size: metrics.iconSm,
-          color: iconColor,
-        ),
+        LucideIcons.alertCircle,
+        size: metrics.iconSm,
+        color: iconColor,
+      ),
     };
 
     final hasClickableFile =
@@ -158,7 +150,7 @@ class _WafaToolBadgeState extends State<WafaToolBadge>
           statusIcon,
           SizedBox(width: metrics.sp8),
           Icon(
-            _kindIcon(activity.kind),
+            ToolVisuals.iconFor(activity),
             size: metrics.iconSm,
             color: iconColor.withValues(alpha: 0.85),
           ),
@@ -224,10 +216,7 @@ class _WafaToolBadgeState extends State<WafaToolBadge>
     );
 
     if (activity.status == ToolStatus.running) {
-      return FadeTransition(
-        opacity: _pulseOpacity,
-        child: badgeContent,
-      );
+      return FadeTransition(opacity: _pulseOpacity, child: badgeContent);
     }
     return badgeContent;
   }
@@ -276,11 +265,7 @@ class _SpinningLoaderIconState extends State<_SpinningLoaderIcon>
   Widget build(BuildContext context) {
     return RotationTransition(
       turns: _controller,
-      child: Icon(
-        LucideIcons.loader2,
-        size: widget.size,
-        color: widget.color,
-      ),
+      child: Icon(LucideIcons.loader2, size: widget.size, color: widget.color),
     );
   }
 }

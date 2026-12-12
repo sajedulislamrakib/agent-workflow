@@ -6,8 +6,11 @@ DateBucket getDateBucket(DateTime target, [DateTime? now]) {
   final localTarget = target.toLocal();
 
   final startOfToday = DateTime(ref.year, ref.month, ref.day);
-  final startOfTarget =
-      DateTime(localTarget.year, localTarget.month, localTarget.day);
+  final startOfTarget = DateTime(
+    localTarget.year,
+    localTarget.month,
+    localTarget.day,
+  );
 
   final diffDays = startOfToday.difference(startOfTarget).inDays;
 
@@ -27,12 +30,15 @@ List<SessionGroup> groupAndFilterSessions(
 
   final filtered = normalized.isEmpty
       ? sessions
-      : sessions.where((s) {
-          return s.title.toLowerCase().contains(normalized) ||
-              s.stack.toLowerCase().contains(normalized);
-        }).toList(growable: false);
+      : sessions
+            .where((s) {
+              return s.title.toLowerCase().contains(normalized) ||
+                  s.stack.toLowerCase().contains(normalized);
+            })
+            .toList(growable: false);
 
-  final sorted = [...filtered]..sort((a, b) {
+  final sorted = [...filtered]
+    ..sort((a, b) {
       if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
       return b.updatedAt.compareTo(a.updatedAt);
     });

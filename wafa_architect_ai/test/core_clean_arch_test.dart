@@ -20,7 +20,10 @@ void main() {
   test('DioClientFactory normalizes baseUrl and configures timeouts', () {
     final Dio dio = DioClientFactory.create(baseUrl: 'localhost:3333');
     expect(dio.options.baseUrl, 'http://localhost:3333');
-    expect(dio.options.connectTimeout, const Duration(seconds: 10));
+    // BACKEND_API_SPEC §6: connect 15s, send 30s, receive 5min.
+    expect(dio.options.connectTimeout, const Duration(seconds: 15));
+    expect(dio.options.sendTimeout, const Duration(seconds: 30));
+    expect(dio.options.receiveTimeout, const Duration(minutes: 5));
     expect(dio.options.headers['Content-Type'], 'application/json');
   });
 }

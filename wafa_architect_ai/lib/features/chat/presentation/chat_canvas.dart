@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/layout_limits.dart';
 import '../../../core/theme/wafa_theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../engine/domain/agent_role.dart';
+import '../../orchestrator/domain/orchestrator_models.dart';
 import '../domain/chat_models.dart';
+import '../domain/composer_models.dart';
 import 'chat_empty_state.dart';
 import 'message_widgets.dart';
 import 'smart_composer.dart';
@@ -29,6 +32,26 @@ class ChatCanvas extends StatefulWidget {
     required this.onRetryTool,
     required this.onRetryEngine,
     required this.onToast,
+    this.fastMode = false,
+    this.onToggleFastMode,
+    this.onApprovePlan,
+    this.onRejectPlan,
+    this.onResolveApproval,
+    this.orchestratorBusy = false,
+    this.commands = kBundledSlashCommands,
+    this.routerModels = const [],
+    this.activeModelId,
+    this.favoriteModelIds = const {},
+    this.onSelectModel,
+    this.onToggleFavorite,
+    this.supervisorEffort,
+    this.onSelectEffort,
+    this.pendingApprovalCount = 0,
+    this.onPendingApprovalTap,
+    this.footerBranch,
+    this.sessionInputTokens = 0,
+    this.sessionOutputTokens = 0,
+    this.sessionCostUsd = 0,
   });
 
   final List<ChatMessage> messages;
@@ -39,7 +62,8 @@ class ChatCanvas extends StatefulWidget {
   final String activeWorkspaceId;
   final String? activeWorkspaceName;
   final List<String> attachableFilePaths;
-  final void Function(String prompt, List<String> attachedContext) onSendPrompt;
+  final void Function(String prompt, List<String> mentions, bool fastMode)
+  onSendPrompt;
   final VoidCallback onStopGeneration;
   final ValueChanged<String> onApproveBlueprint;
   final void Function(String blueprintId, String feedback) onRequestRevision;
@@ -48,6 +72,26 @@ class ChatCanvas extends StatefulWidget {
   final ValueChanged<String> onRetryTool;
   final VoidCallback onRetryEngine;
   final ValueChanged<String> onToast;
+  final bool fastMode;
+  final VoidCallback? onToggleFastMode;
+  final ValueChanged<ExecutionPlan>? onApprovePlan;
+  final ValueChanged<ExecutionPlan>? onRejectPlan;
+  final void Function(ApprovalItem item, bool approved)? onResolveApproval;
+  final bool orchestratorBusy;
+  final List<SlashCommandItem> commands;
+  final List<RouterModel> routerModels;
+  final String? activeModelId;
+  final Set<String> favoriteModelIds;
+  final ValueChanged<String?>? onSelectModel;
+  final ValueChanged<String>? onToggleFavorite;
+  final ReasoningEffort? supervisorEffort;
+  final ValueChanged<ReasoningEffort>? onSelectEffort;
+  final int pendingApprovalCount;
+  final VoidCallback? onPendingApprovalTap;
+  final String? footerBranch;
+  final int sessionInputTokens;
+  final int sessionOutputTokens;
+  final double sessionCostUsd;
 
   @override
   State<ChatCanvas> createState() => _ChatCanvasState();
@@ -93,23 +137,7 @@ class _ChatCanvasState extends State<ChatCanvas> {
       color: colors.bgBase,
       child: Column(
         children: [
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: EdgeInsets.symmetric(
-                horizontal: metrics.sp24,
-                vertical: metrics.sp24,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: LayoutLimits.chatMaxWidth,
-                  ),
-                  child: _buildBody(context),
-                ),
-              ),
-            ),
-          ),
+          Expanded(child: _buildTimeline(context, metrics)),
           Padding(
             padding: EdgeInsets.fromLTRB(
               metrics.sp24,
@@ -128,15 +156,112 @@ class _ChatCanvasState extends State<ChatCanvas> {
                   endpoint: widget.endpoint,
                   activeWorkspaceName: widget.activeWorkspaceName,
                   attachableFilePaths: widget.attachableFilePaths,
+                  fastMode: widget.fastMode,
+                  onToggleFastMode: widget.onToggleFastMode,
                   onSendPrompt: widget.onSendPrompt,
                   onStopGeneration: widget.onStopGeneration,
                   onRetryEngine: widget.onRetryEngine,
+                  commands: widget.commands,
+                  routerModels: widget.routerModels,
+                  activeModelId: widget.activeModelId,
+                  favoriteModelIds: widget.favoriteModelIds,
+                  onSelectModel: widget.onSelectModel,
+                  onToggleFavorite: widget.onToggleFavorite,
+                  supervisorEffort: widget.supervisorEffort,
+                  onSelectEffort: widget.onSelectEffort,
+                  pendingApprovalCount: widget.pendingApprovalCount,
+                  onPendingApprovalTap: widget.onPendingApprovalTap,
+                  footerBranch: widget.footerBranch,
+                  sessionInputTokens: widget.sessionInputTokens,
+                  sessionOutputTokens: widget.sessionOutputTokens,
+                  sessionCostUsd: widget.sessionCostUsd,
                 ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  /// Message timeline. Loading/empty states keep the simple scroll view;
+  /// real threads use a lazy builder so only visible messages (plus the
+  /// streaming tail) are built per frame, never the whole history.
+  Widget _buildTimeline(BuildContext context, WafaMetrics metrics) {
+    if (widget.isLoading || widget.messages.isEmpty) {
+      // Bounded-height viewport so Center truly centers the hero; content
+      // taller than the viewport scrolls instead of sliding under the
+      // pinned composer (the screenshot overlap bug).
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            controller: _scrollController,
+            padding: EdgeInsets.symmetric(
+              horizontal: metrics.sp24,
+              vertical: metrics.sp24,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: LayoutLimits.chatMaxWidth,
+                  ),
+                  child: _buildBody(context),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
+    return ListView.builder(
+      controller: _scrollController,
+      padding: EdgeInsets.symmetric(
+        horizontal: metrics.sp24,
+        vertical: metrics.sp24,
+      ),
+      itemCount: widget.messages.length + 1,
+      itemBuilder: (context, index) {
+        if (index >= widget.messages.length) {
+          return SizedBox(height: metrics.sp24);
+        }
+        final message = widget.messages[index];
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: LayoutLimits.chatMaxWidth,
+            ),
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: index == widget.messages.length - 1
+                    ? 0
+                    : metrics.sp24 + metrics.sp4,
+              ),
+              child: message.role == ChatRole.user
+                  ? UserMessageBubble(
+                      key: ValueKey('msg-${message.id}'),
+                      message: message,
+                    )
+                  : AssistantMessageColumn(
+                      key: ValueKey('msg-${message.id}'),
+                      message: message,
+                      activeWorkspaceId: widget.activeWorkspaceId,
+                      onOpenFile: widget.onOpenFile,
+                      onRetryTool: widget.onRetryTool,
+                      onApproveBlueprint: widget.onApproveBlueprint,
+                      onRequestRevision: widget.onRequestRevision,
+                      onCopyPlan: widget.onCopyPlan,
+                      onToast: widget.onToast,
+                      onApprovePlan: widget.onApprovePlan,
+                      onRejectPlan: widget.onRejectPlan,
+                      onResolveApproval: widget.onResolveApproval,
+                      orchestratorBusy: widget.orchestratorBusy,
+                    ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -207,7 +332,8 @@ class _ChatCanvasState extends State<ChatCanvas> {
 
     if (widget.messages.isEmpty) {
       return ChatEmptyState(
-        onSelectPrompt: (prompt) => widget.onSendPrompt(prompt, const []),
+        onSelectPrompt: (prompt) =>
+            widget.onSendPrompt(prompt, const [], widget.fastMode),
       );
     }
 
@@ -232,6 +358,10 @@ class _ChatCanvasState extends State<ChatCanvas> {
               onRequestRevision: widget.onRequestRevision,
               onCopyPlan: widget.onCopyPlan,
               onToast: widget.onToast,
+              onApprovePlan: widget.onApprovePlan,
+              onRejectPlan: widget.onRejectPlan,
+              onResolveApproval: widget.onResolveApproval,
+              orchestratorBusy: widget.orchestratorBusy,
             ),
         ],
         SizedBox(height: metrics.sp24),

@@ -33,7 +33,11 @@ abstract final class MacOsActions {
         File(expanded).existsSync() || Directory(expanded).existsSync();
     if (!exists) return false;
     try {
-      final res = await Process.run('open', ['-a', 'Visual Studio Code', expanded]);
+      final res = await Process.run('open', [
+        '-a',
+        'Visual Studio Code',
+        expanded,
+      ]);
       return res.exitCode == 0;
     } catch (_) {
       return false;

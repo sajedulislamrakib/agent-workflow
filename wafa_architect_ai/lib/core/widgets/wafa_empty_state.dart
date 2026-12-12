@@ -45,11 +45,7 @@ class WafaEmptyState extends StatelessWidget {
                 border: Border.all(color: colors.borderSubtle),
               ),
               alignment: Alignment.center,
-              child: Icon(
-                icon,
-                size: metrics.iconMd,
-                color: colors.textMuted,
-              ),
+              child: Icon(icon, size: metrics.iconMd, color: colors.textMuted),
             ),
             SizedBox(height: metrics.sp12),
             Text(
@@ -68,10 +64,7 @@ class WafaEmptyState extends StatelessWidget {
                 ),
               ),
             ],
-            if (action != null) ...[
-              SizedBox(height: metrics.sp16),
-              action!,
-            ],
+            if (action != null) ...[SizedBox(height: metrics.sp16), action!],
           ],
         ),
       ),

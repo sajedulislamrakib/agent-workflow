@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/widgets/wafa_toast.dart';
+import '../../agile/application/backlog_controller.dart';
+import '../../agile/domain/agile_models.dart';
 import '../../engine/application/engine_controller.dart';
 import '../../engine/domain/agent_event.dart';
 import '../../engine/domain/agent_repository.dart';
@@ -13,6 +15,7 @@ import '../../sessions/application/sessions_controller.dart';
 import '../../shell/application/layout_controller.dart';
 import '../../workspace/application/workspace_controller.dart';
 import '../domain/chat_models.dart';
+import 'agent_event_handlers.dart';
 
 @immutable
 class ChatStreamState {
@@ -44,43 +47,42 @@ class ChatStreamState {
 final chatControllerProvider =
     NotifierProvider<ChatController, ChatStreamState>(ChatController.new);
 
+/// Orchestrates one streaming turn: appends messages, binds the cancel token,
+/// and forwards each `AgentEvent` to the [AgentEventRegistry] strategy handlers.
 class ChatController extends Notifier<ChatStreamState> {
-  final List<Timer> _timers = [];
-  final Map<String, DateTime> _toolStartTimes = {};
   StreamSubscription<AgentEvent>? _streamSub;
   AgentCancellationToken? _cancelToken;
+  ChatTurn? _turn;
 
   @override
   ChatStreamState build() {
     ref.onDispose(_disposeActiveRun);
+    // Drive approved Blueprint phase progress from backend backlog state
+    // instead of locally simulated timers.
+    ref.listen<BacklogState>(backlogControllerProvider, (_, next) {
+      _syncBlueprintsWithBacklog(next.items);
+    });
     return const ChatStreamState();
   }
 
   void _disposeActiveRun() {
+    // Land any buffered token text before the turn is torn down.
+    _turn?.flushTokens();
+    _turn?.dispose();
+    _turn = null;
     _cancelToken?.cancel();
     _cancelToken = null;
     unawaited(_streamSub?.cancel());
     _streamSub = null;
-    _toolStartTimes.clear();
-    for (final t in _timers) {
-      t.cancel();
-    }
-    _timers.clear();
-  }
-
-  void _schedule(Duration delay, void Function() callback) {
-    late final Timer timer;
-    timer = Timer(delay, () {
-      _timers.remove(timer);
-      callback();
-    });
-    _timers.add(timer);
   }
 
   void sendPrompt(
     String prompt,
-    List<String> attachedContext, {
+    List<String> mentions, {
+    bool fastMode = false,
+    String activeProjectPath = '',
     String activeWorkspaceId = 'ws-wafa-architect',
+    List<ChatAttachment> attachments = const [],
   }) {
     _disposeActiveRun();
 
@@ -107,7 +109,7 @@ class ChatController extends Notifier<ChatStreamState> {
       role: ChatRole.user,
       content: prompt,
       timestamp: 'Just now',
-      attachedContext: attachedContext,
+      attachedContext: mentions,
     );
 
     final initialAssistant = ChatMessage(
@@ -120,174 +122,68 @@ class ChatController extends Notifier<ChatStreamState> {
     );
 
     final derivedTitle = prompt.length > 44 ? prompt.substring(0, 44) : prompt;
-    sessionsNotifier.appendMessages(
-      targetSessionId,
-      [userMessage, initialAssistant],
-      deriveTitleFromPrompt: derivedTitle,
-    );
+    sessionsNotifier.appendMessages(targetSessionId, [
+      userMessage,
+      initialAssistant,
+    ], deriveTitleFromPrompt: derivedTitle);
 
     final token = AgentCancellationToken();
     _cancelToken = token;
+    final sessionId = targetSessionId;
+    _turn = ChatTurn(ref: ref, sessionId: sessionId, messageId: assistantMsgId);
     state = ChatStreamState(
       isStreaming: true,
-      activeStreamingSessionId: targetSessionId,
+      activeStreamingSessionId: sessionId,
       activeStreamingMessageId: assistantMsgId,
     );
 
     final modelContext = ref.read(modelContextProvider);
     final repo = ref.read(agentRepositoryProvider);
     final stream = repo.sendPrompt(
-      sessionId: targetSessionId,
-      prompt: prompt,
-      attachedContext: attachedContext,
-      workspaceId: activeWorkspaceId,
-      model: modelContext.model,
-      stack: modelContext.stack,
+      sessionId: sessionId,
+      message: prompt,
+      activeProjectPath: activeProjectPath,
+      // Empty modelId = Auto Smart Routing; send null so the backend routes.
+      modelId: modelContext.modelId.isEmpty ? null : modelContext.modelId,
+      fastMode: fastMode || modelContext.fastMode,
+      mentions: mentions,
+      attachments: attachments,
       cancelToken: token,
     );
 
     _streamSub = stream.listen(
-      (event) => _handleAgentEvent(
-        targetSessionId!,
-        assistantMsgId,
-        event,
-      ),
+      (event) {
+        final turn = _turn;
+        if (turn != null) AgentEventRegistry.dispatch(turn, event);
+      },
       onError: (Object error) {
-        _finishStreaming(targetSessionId!, assistantMsgId);
+        _finishStreaming(sessionId, assistantMsgId);
         ref
             .read(toastControllerProvider.notifier)
             .push('Stream failed: $error', WafaToastTone.error);
       },
       onDone: () {
-        _finishStreaming(targetSessionId!, assistantMsgId);
+        _finishStreaming(sessionId, assistantMsgId);
         unawaited(ref.read(workspaceControllerProvider.notifier).refresh());
       },
       cancelOnError: false,
     );
   }
 
-  void _handleAgentEvent(
-    String sessionId,
-    String messageId,
-    AgentEvent event,
-  ) {
-    final sessionsNotifier = ref.read(sessionsControllerProvider.notifier);
-
-    switch (event) {
-      case AgentThinkingEvent(:final message):
-        sessionsNotifier.updateMessage(
-          sessionId,
-          messageId,
-          (m) => m.activities.isEmpty
-              ? m.copyWith(activitySummary: message)
-              : m,
-        );
-
-      case AgentToolStartEvent(:final tool):
-        _toolStartTimes[tool.id] = DateTime.now();
-        sessionsNotifier.updateMessage(sessionId, messageId, (m) {
-          final idx = m.activities.indexWhere((a) => a.id == tool.id);
-          final nextActivities = idx >= 0
-              ? [
-                  for (var i = 0; i < m.activities.length; i++)
-                    if (i == idx) tool else m.activities[i],
-                ]
-              : [...m.activities, tool];
-          return m.copyWith(activities: nextActivities);
-        });
-
-      case AgentToolEndEvent(
-          :final toolId,
-          :final status,
-          :final durationLabel,
-          :final errorDetails,
-        ):
-        final startedAt = _toolStartTimes.remove(toolId);
-        final resolvedDuration = durationLabel.isNotEmpty
-            ? durationLabel
-            : startedAt != null
-                ? '${(DateTime.now().difference(startedAt).inMilliseconds / 1000.0).toStringAsFixed(1)}s'
-                : '';
-        sessionsNotifier.updateMessage(sessionId, messageId, (m) {
-          final nextActivities = [
-            for (final a in m.activities)
-              if (a.id == toolId)
-                a.copyWith(
-                  status: status,
-                  durationLabel: resolvedDuration,
-                  errorDetails: errorDetails,
-                )
-              else
-                a,
-          ];
-          final allFinished = nextActivities.every(
-            (a) => a.status == ToolStatus.done || a.status == ToolStatus.failed,
-          );
-          final summary = allFinished
-              ? 'Used ${nextActivities.length} tools'
-              : m.activitySummary;
-          return m.copyWith(
-            activities: nextActivities,
-            activitySummary: summary,
-          );
-        });
-
-      case AgentTokenEvent(:final delta):
-        sessionsNotifier.updateMessage(
-          sessionId,
-          messageId,
-          (m) => m.copyWith(content: '${m.content}$delta'),
-        );
-
-      case AgentBlueprintEvent(:final blueprint):
-        sessionsNotifier.updateMessage(
-          sessionId,
-          messageId,
-          (m) => m.copyWith(blueprint: blueprint),
-        );
-
-      case AgentFileWrittenEvent(
-          :final workspaceId,
-          :final path,
-          :final content,
-          :final language,
-        ):
-        if (!_isSafeRelativePath(path)) return;
-        ref.read(workspaceControllerProvider.notifier).markFileWritten(
-              workspaceId,
-              path,
-              content,
-              language,
-            );
-
-      case AgentErrorEvent(:final message):
-        sessionsNotifier.updateMessage(
-          sessionId,
-          messageId,
-          (m) => m.copyWith(
-            isStreaming: false,
-            content: m.content.isEmpty
-                ? '*(Engine error: $message)*'
-                : '${m.content}\n\n*(Engine error: $message)*',
-          ),
-        );
-        ref
-            .read(toastControllerProvider.notifier)
-            .push(message, WafaToastTone.error);
-    }
-  }
-
-  bool _isSafeRelativePath(String path) {
-    if (path.isEmpty || path.startsWith('/')) return false;
-    final segments = path.split('/');
-    return !segments.contains('..');
-  }
+  List<AgentLaneInfo> _settleLanes(List<AgentLaneInfo> lanes) => [
+    for (final lane in lanes) lane.active ? lane.copyWith(active: false) : lane,
+  ];
 
   void _finishStreaming(String sessionId, String messageId) {
-    ref.read(sessionsControllerProvider.notifier).updateMessage(
+    _turn?.flushTokens();
+    ref
+        .read(sessionsControllerProvider.notifier)
+        .updateMessage(
           sessionId,
           messageId,
-          (m) => m.isStreaming ? m.copyWith(isStreaming: false) : m,
+          (m) => m.isStreaming
+              ? m.copyWith(isStreaming: false, lanes: _settleLanes(m.lanes))
+              : m,
         );
     if (state.isStreaming) {
       state = const ChatStreamState(isStreaming: false);
@@ -299,7 +195,9 @@ class ChatController extends Notifier<ChatStreamState> {
     final sessionId = state.activeStreamingSessionId;
     final messageId = state.activeStreamingMessageId;
     if (sessionId != null && messageId != null) {
-      ref.read(sessionsControllerProvider.notifier).updateMessage(
+      ref
+          .read(sessionsControllerProvider.notifier)
+          .updateMessage(
             sessionId,
             messageId,
             (m) => m.copyWith(
@@ -311,10 +209,14 @@ class ChatController extends Notifier<ChatStreamState> {
                 for (final a in m.activities)
                   if (a.status == ToolStatus.running ||
                       a.status == ToolStatus.queued)
-                    a.copyWith(status: ToolStatus.done, durationLabel: 'stopped')
+                    a.copyWith(
+                      status: ToolStatus.done,
+                      durationLabel: 'stopped',
+                    )
                   else
                     a,
               ],
+              lanes: _settleLanes(m.lanes),
             ),
           );
     }
@@ -325,83 +227,126 @@ class ChatController extends Notifier<ChatStreamState> {
   }
 
   void approveBlueprint(String blueprintId) {
+    unawaited(_enqueueBlueprintBuild(blueprintId));
+  }
+
+  /// Approves a blueprint by enqueueing it on the backend Agile backlog, then
+  /// links the created backlog item so its live status drives phase progress.
+  Future<void> _enqueueBlueprintBuild(String blueprintId) async {
     final sessionsNotifier = ref.read(sessionsControllerProvider.notifier);
     final toastNotifier = ref.read(toastControllerProvider.notifier);
-    final activeSessionId =
-        ref.read(sessionsControllerProvider).activeSession?.id ?? '';
 
-    unawaited(
-      ref.read(agentRepositoryProvider).approveBlueprint(
-            sessionId: activeSessionId,
-            blueprintId: blueprintId,
-          ),
-    );
+    final blueprint = _findBlueprint(blueprintId);
+    if (blueprint == null) return;
 
     sessionsNotifier.updateBlueprint(
       blueprintId,
-      (bp) => bp.copyWith(
-        status: BlueprintStatus.building,
-        phases: [
-          for (final p in bp.phases)
-            if (p.number == 3) p.copyWith(status: PhaseStatus.running) else p,
-        ],
-      ),
+      (bp) => bp.copyWith(status: BlueprintStatus.building),
     );
-    toastNotifier.push('Blueprint approved — building Phase 3 & Phase 4...');
+    toastNotifier.push('Blueprint approved — queueing build...');
 
-    _schedule(const Duration(milliseconds: 1100), () {
+    final item = await ref
+        .read(backlogControllerProvider.notifier)
+        .enqueue(
+          title: blueprint.projectName,
+          requirements: blueprint.summary,
+          priority: BacklogPriority.high,
+          executionMode: BacklogExecutionMode.sdlc,
+        );
+    if (item == null) {
       sessionsNotifier.updateBlueprint(
         blueprintId,
-        (bp) => bp.copyWith(
-          phases: [
-            for (final p in bp.phases)
-              if (p.number == 3)
-                p.copyWith(
-                  status: PhaseStatus.done,
-                  items: [for (final it in p.items) it.copyWith(done: true)],
-                )
-              else if (p.number == 4)
-                p.copyWith(status: PhaseStatus.running)
-              else
-                p,
-          ],
-        ),
-      );
-    });
-
-    _schedule(const Duration(milliseconds: 2200), () {
-      sessionsNotifier.updateBlueprint(
-        blueprintId,
-        (bp) => bp.copyWith(
-          status: BlueprintStatus.done,
-          phases: [
-            for (final p in bp.phases)
-              p.copyWith(
-                status: PhaseStatus.done,
-                items: [for (final it in p.items) it.copyWith(done: true)],
-              ),
-          ],
-        ),
+        (bp) => bp.copyWith(status: BlueprintStatus.awaitingApproval),
       );
       toastNotifier.push(
-        'All 4 Blueprint phases built cleanly',
-        WafaToastTone.success,
+        'Failed to queue blueprint build',
+        WafaToastTone.error,
       );
-    });
+      return;
+    }
+    sessionsNotifier.updateBlueprint(
+      blueprintId,
+      (bp) =>
+          bp.copyWith(status: BlueprintStatus.building, backlogItemId: item.id),
+    );
+  }
+
+  BlueprintData? _findBlueprint(String blueprintId) {
+    for (final s in ref.read(sessionsControllerProvider).sessions) {
+      for (final m in s.messages) {
+        if (m.blueprint?.id == blueprintId) return m.blueprint;
+      }
+    }
+    return null;
+  }
+
+  /// Reflects backend backlog status onto any linked blueprint's phases.
+  void _syncBlueprintsWithBacklog(List<BacklogItem> items) {
+    if (items.isEmpty) return;
+    final sessionsNotifier = ref.read(sessionsControllerProvider.notifier);
+    for (final item in items) {
+      sessionsNotifier.updateBlueprintsByBacklogItem(
+        item.id,
+        (bp) => bp.copyWith(
+          status: _blueprintStatusFor(item.status),
+          phases: _phasesForBacklog(bp.phases, item.status),
+          revisionNote:
+              item.status == BacklogStatus.failed && item.summary.isNotEmpty
+              ? item.summary
+              : bp.revisionNote,
+        ),
+      );
+    }
+  }
+
+  BlueprintStatus _blueprintStatusFor(BacklogStatus status) => switch (status) {
+    BacklogStatus.queued ||
+    BacklogStatus.inProgress => BlueprintStatus.building,
+    BacklogStatus.completed => BlueprintStatus.done,
+    BacklogStatus.failed => BlueprintStatus.awaitingApproval,
+  };
+
+  List<BlueprintPhase> _phasesForBacklog(
+    List<BlueprintPhase> phases,
+    BacklogStatus status,
+  ) {
+    return [
+      for (final p in phases)
+        switch (status) {
+          BacklogStatus.queued => p.copyWith(status: PhaseStatus.pending),
+          BacklogStatus.inProgress || BacklogStatus.failed =>
+            p.number <= 2
+                ? p.copyWith(
+                    status: PhaseStatus.done,
+                    items: [for (final it in p.items) it.copyWith(done: true)],
+                  )
+                : p.number == 3
+                ? p.copyWith(status: PhaseStatus.running)
+                : p.copyWith(status: PhaseStatus.pending),
+          BacklogStatus.completed => p.copyWith(
+            status: PhaseStatus.done,
+            items: [for (final it in p.items) it.copyWith(done: true)],
+          ),
+        },
+    ];
   }
 
   void requestRevision(String blueprintId, String feedback) {
     final activeSessionId =
         ref.read(sessionsControllerProvider).activeSession?.id ?? '';
     unawaited(
-      ref.read(agentRepositoryProvider).requestBlueprintRevision(
+      ref
+          .read(agentRepositoryProvider)
+          .requestBlueprintRevision(
             sessionId: activeSessionId,
             blueprintId: blueprintId,
             feedback: feedback,
           ),
     );
 
-    ref.read(sessionsControllerProvider.notifier).updateBlueprint(
+    ref
+        .read(sessionsControllerProvider.notifier)
+        .updateBlueprint(
           blueprintId,
           (bp) => bp.copyWith(
             status: BlueprintStatus.draft,
@@ -429,9 +374,5 @@ class ChatController extends Notifier<ChatStreamState> {
     ref
         .read(toastControllerProvider.notifier)
         .push('Blueprint markdown copied to clipboard', WafaToastTone.success);
-  }
-
-  void setStreamingOverride(bool streaming) {
-    state = state.copyWith(isStreaming: streaming);
   }
 }

@@ -29,21 +29,13 @@ class WafaMetrics extends ThemeExtension<WafaMetrics> {
     this.motionSlow = const Duration(milliseconds: 180),
     this.pulseDuration = const Duration(milliseconds: 1200),
     this.overlayShadow = const [
-      BoxShadow(
-        color: Color(0x59000000),
-        blurRadius: 24,
-        offset: Offset(0, 8),
-      ),
+      BoxShadow(color: Color(0x59000000), blurRadius: 24, offset: Offset(0, 8)),
     ],
   });
 
   static const WafaMetrics light = WafaMetrics(
     overlayShadow: [
-      BoxShadow(
-        color: Color(0x1F000000),
-        blurRadius: 24,
-        offset: Offset(0, 8),
-      ),
+      BoxShadow(color: Color(0x1F000000), blurRadius: 24, offset: Offset(0, 8)),
     ],
   );
 

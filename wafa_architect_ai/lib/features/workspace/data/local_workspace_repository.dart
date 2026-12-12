@@ -1,22 +1,16 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
 import '../domain/workspace_models.dart';
 import '../domain/workspace_repository.dart';
-import 'mock_workspace_repository.dart';
 
-/// `dart:io` implementation reading and watching the local `workspaces/` folder.
-/// Falls back cleanly to [MockWorkspaceRepository] if the folder does not exist yet.
+/// `dart:io` implementation reading and watching the real `~/workspaces`
+/// folder. Returns an empty list when the folder is absent — never fake data.
 class LocalWorkspaceRepository implements WorkspaceRepository {
-  LocalWorkspaceRepository({
-    String? rootPath,
-    this.fallback = const MockWorkspaceRepository(),
-  }) : _explicitRoot = rootPath;
+  LocalWorkspaceRepository({String? rootPath}) : _explicitRoot = rootPath;
 
   final String? _explicitRoot;
-  final MockWorkspaceRepository fallback;
 
   static const Set<String> _ignoredEntries = {
     '.git',
@@ -34,9 +28,7 @@ class LocalWorkspaceRepository implements WorkspaceRepository {
       return Directory(_explicitRoot);
     }
     final localDir = Directory(p.join(Directory.current.path, 'workspaces'));
-    if (localDir.existsSync()) {
-      return localDir;
-    }
+    if (localDir.existsSync()) return localDir;
     final home = Platform.environment['HOME'];
     if (home != null && home.isNotEmpty) {
       return Directory(p.join(home, 'workspaces'));
@@ -47,9 +39,7 @@ class LocalWorkspaceRepository implements WorkspaceRepository {
   @override
   Future<List<WorkspaceProject>> loadWorkspaces() async {
     final rootDir = _resolveWorkspacesDir();
-    if (!await rootDir.exists()) {
-      return fallback.loadWorkspaces();
-    }
+    if (!await rootDir.exists()) return const [];
 
     final subdirs = <Directory>[];
     await for (final entity in rootDir.list(followLinks: false)) {
@@ -60,14 +50,13 @@ class LocalWorkspaceRepository implements WorkspaceRepository {
         subdirs.add(entity);
       }
     }
-
-    if (subdirs.isEmpty) {
-      return fallback.loadWorkspaces();
-    }
+    if (subdirs.isEmpty) return const [];
 
     subdirs.sort(
-      (a, b) =>
-          p.basename(a.path).toLowerCase().compareTo(p.basename(b.path).toLowerCase()),
+      (a, b) => p
+          .basename(a.path)
+          .toLowerCase()
+          .compareTo(p.basename(b.path).toLowerCase()),
     );
 
     final projects = <WorkspaceProject>[];
@@ -99,10 +88,11 @@ class LocalWorkspaceRepository implements WorkspaceRepository {
     await for (final entity in dir.list(followLinks: false)) {
       final name = p.basename(entity.path);
       if (_ignoredEntries.contains(name)) continue;
-
-      final relPath = p.relative(entity.path, from: wsRoot).replaceAll('\\', '/');
+      final relPath =
+          p.relative(entity.path, from: wsRoot).replaceAll('\\', '/');
       if (entity is Directory) {
-        final children = await _scanDirectory(entity, wsRoot, depth: depth + 1);
+        final children =
+            await _scanDirectory(entity, wsRoot, depth: depth + 1);
         nodes.add(
           FileNode(
             id: 'folder:$relPath',
@@ -124,7 +114,6 @@ class LocalWorkspaceRepository implements WorkspaceRepository {
         );
       }
     }
-
     nodes.sort(WorkspaceTreeUtils.sortNodes);
     return nodes;
   }
@@ -147,9 +136,8 @@ class LocalWorkspaceRepository implements WorkspaceRepository {
     WorkspaceProject workspace,
     String filePath,
   ) async {
-    if (!workspace.isLocalDisk) {
-      return fallback.readFileContent(workspace, filePath);
-    }
+    if (!workspace.isLocalDisk) return null;
+    if (!WorkspaceTreeUtils.isSafeRelativePath(filePath)) return null;
     final target = File(p.join(workspace.rootPath, filePath));
     if (!await target.exists()) return null;
     try {
@@ -166,9 +154,7 @@ class LocalWorkspaceRepository implements WorkspaceRepository {
   @override
   Stream<void> watchChanges() {
     final rootDir = _resolveWorkspacesDir();
-    if (!rootDir.existsSync()) {
-      return const Stream<void>.empty();
-    }
+    if (!rootDir.existsSync()) return const Stream<void>.empty();
     return rootDir.watch(recursive: true).map((_) {});
   }
 }

@@ -5,6 +5,9 @@ import 'package:dio/dio.dart';
 import '../../../core/error/either.dart';
 import '../../../core/error/failures.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/cancel_token_binder.dart';
+import '../../../core/network/dio_failure_mapper.dart';
+import '../../chat/domain/chat_models.dart';
 import '../domain/agent_event.dart';
 import '../domain/agent_repository.dart';
 import 'sse_event_parser.dart';
@@ -20,16 +23,8 @@ class SseAgentRepository implements AgentRepository {
   final Dio _dio;
   final SseEventParser _parser;
 
-  CancelToken? _bindCancelToken(AgentCancellationToken? handle) {
-    if (handle == null) return null;
-    final token = CancelToken();
-    handle.addListener(() {
-      if (!token.isCancelled) {
-        token.cancel('Stopped by user');
-      }
-    });
-    return token;
-  }
+  CancelToken? _bindCancelToken(AgentCancellationToken? handle) =>
+      bindCancelToken(handle, reason: 'Stopped by user');
 
   @override
   Future<Either<Failure, EngineStatusInfo>> checkHealth() async {
@@ -72,24 +67,29 @@ class SseAgentRepository implements AgentRepository {
   @override
   Stream<AgentEvent> sendPrompt({
     required String sessionId,
-    required String prompt,
-    required List<String> attachedContext,
-    required String workspaceId,
-    required String model,
-    required String stack,
+    required String message,
+    required String activeProjectPath,
+    String? modelId,
+    bool fastMode = false,
+    List<String> mentions = const [],
+    List<ChatAttachment> attachments = const [],
     AgentCancellationToken? cancelToken,
   }) async* {
     final dioToken = _bindCancelToken(cancelToken);
-    final composedMessage = attachedContext.isEmpty
-        ? prompt
-        : 'Context: ${attachedContext.join(', ')}\n\n$prompt';
 
     try {
       final response = await _dio.post<ResponseBody>(
         ApiEndpoints.chatStream,
         data: {
           ApiEndpoints.keySessionId: sessionId,
-          ApiEndpoints.keyMessage: composedMessage,
+          ApiEndpoints.keyActiveProjectPath: activeProjectPath,
+          ApiEndpoints.keyMessage: message,
+          ApiEndpoints.keyModelId: modelId,
+          ApiEndpoints.keyFastMode: fastMode,
+          ApiEndpoints.keyMentions: mentions,
+          ApiEndpoints.keyAttachments: [
+            for (final a in attachments) a.toJson(),
+          ],
         },
         cancelToken: dioToken,
         options: Options(
@@ -167,29 +167,5 @@ class SseAgentRepository implements AgentRepository {
     return const Right(unit);
   }
 
-  Failure _mapDioException(DioException e) {
-    return switch (e.type) {
-      DioExceptionType.cancel => const CancelledFailure(),
-      DioExceptionType.connectionTimeout ||
-      DioExceptionType.sendTimeout ||
-      DioExceptionType.receiveTimeout ||
-      DioExceptionType.transformTimeout =>
-        TimeoutFailure(
-          message: e.message ?? 'Request timed out',
-          code: 'TIMEOUT',
-        ),
-      DioExceptionType.badResponse => ServerFailure(
-          message: 'Engine returned HTTP ${e.response?.statusCode ?? 500}',
-          statusCode: e.response?.statusCode,
-          code: 'HTTP_${e.response?.statusCode ?? 500}',
-        ),
-      DioExceptionType.connectionError ||
-      DioExceptionType.badCertificate ||
-      DioExceptionType.unknown =>
-        NetworkFailure(
-          message: e.message ?? 'Local engine unreachable',
-          code: 'CONNECTION_ERROR',
-        ),
-    };
-  }
+  Failure _mapDioException(DioException e) => mapDioExceptionToFailure(e);
 }

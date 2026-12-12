@@ -244,7 +244,7 @@ class _RightPanelState extends State<RightPanel> {
                           DropdownMenuItem<String>(
                             value: ws.id,
                             child: Text(
-                              'workspaces/${ws.name}',
+                              ws.name,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),

@@ -5,8 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wafa_architect_ai/core/theme/wafa_theme.dart';
 import 'package:wafa_architect_ai/features/shell/domain/shell_models.dart';
 import 'package:wafa_architect_ai/features/workspace/data/local_workspace_repository.dart';
-import 'package:wafa_architect_ai/features/workspace/data/mock_workspace_repository.dart';
+import 'fakes/mock_workspace_repository.dart';
 import 'package:wafa_architect_ai/features/workspace/domain/workspace_models.dart';
+import 'package:wafa_architect_ai/features/workspace/presentation/project_header_bar.dart';
 import 'package:wafa_architect_ai/features/workspace/presentation/right_panel.dart';
 import 'package:wafa_architect_ai/features/workspace/presentation/workspace_tree.dart';
 
@@ -160,5 +161,46 @@ void main() {
     await tester.tap(find.text('Code'));
     await tester.pumpAndSettle();
     expect(find.text('Copy Code'), findsOneWidget);
+  });
+
+  testWidgets(
+      'ProjectHeaderBar shows truncated path + backend chip and fires callbacks',
+      (tester) async {
+    var selectedFolder = false;
+    var copied = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWafaTheme(),
+        home: Scaffold(
+          body: ProjectHeaderBar(
+            activeProjectPath: '/Users/me/Developer/Company/sanchay',
+            backendInfo: const ProjectBackendInfo(
+              activeProjectPath: '/Users/me/Developer/Company/sanchay',
+              detectedBackends: [
+                DetectedBackend(
+                  type: 'supabase',
+                  framework: 'Supabase',
+                  hasLiveReadAccess: true,
+                ),
+              ],
+            ),
+            isLoading: false,
+            onSelectFolder: () => selectedFolder = true,
+            onCopyPath: () => copied = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Supabase'), findsOneWidget);
+    expect(find.textContaining('sanchay'), findsWidgets);
+
+    await tester.tap(find.text('Select Project Folder'));
+    expect(selectedFolder, isTrue);
+
+    await tester.tap(find.textContaining('sanchay').first);
+    expect(copied, isTrue);
   });
 }

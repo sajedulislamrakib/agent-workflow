@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wafa_architect_ai/core/theme/wafa_theme.dart';
 import 'package:wafa_architect_ai/core/utils/date_buckets.dart';
-import 'package:wafa_architect_ai/features/sessions/data/mock_session_repository.dart';
+import 'fakes/mock_session_repository.dart';
 import 'package:wafa_architect_ai/features/sessions/domain/session_models.dart';
 import 'package:wafa_architect_ai/features/sessions/presentation/sessions_sidebar.dart';
 
@@ -103,7 +103,6 @@ void main() {
                   onRenameSession: (_, _) {},
                   onDeleteSession: (id) => deletedId = id,
                   onOpenSettings: () {},
-                  onToggleStateSwitcher: () {},
                 );
               },
             ),

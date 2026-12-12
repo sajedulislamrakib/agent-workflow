@@ -19,6 +19,7 @@ abstract final class LayoutLimits {
   static const double splitMax = 0.78;
   static const double splitDefault = 0.44;
 
+  static const double settingsSidebarWidth = 260;
   static const double chatMaxWidth = 760;
   static const double commandPaletteWidth = 560;
   static const double slideOverInspectorWidth = 560;

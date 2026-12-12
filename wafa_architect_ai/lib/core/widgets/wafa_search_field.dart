@@ -27,20 +27,35 @@ class WafaSearchField extends StatefulWidget {
 }
 
 class _WafaSearchFieldState extends State<WafaSearchField> {
-  late final FocusNode _focusNode = widget.focusNode ?? FocusNode();
+  late FocusNode _focusNode = widget.focusNode ?? FocusNode();
   bool _focused = false;
 
   @override
   void initState() {
     super.initState();
     _focusNode.addListener(_onFocusChange);
-    widget.controller.addListener(_onTextChange);
+  }
+
+  @override
+  void didUpdateWidget(WafaSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      _focusNode.removeListener(_onFocusChange);
+      if (oldWidget.focusNode == null) _focusNode.dispose();
+      _focusNode = widget.focusNode ?? FocusNode();
+      _focusNode.addListener(_onFocusChange);
+      _focused = _focusNode.hasFocus;
+    }
+    if (oldWidget.controller != widget.controller) {
+      // No persistent controller listener is kept (see clear button), so
+      // swapping controllers needs no rebind beyond the new build.
+      setState(() {});
+    }
   }
 
   @override
   void dispose() {
     _focusNode.removeListener(_onFocusChange);
-    widget.controller.removeListener(_onTextChange);
     if (widget.focusNode == null) {
       _focusNode.dispose();
     }
@@ -49,10 +64,6 @@ class _WafaSearchFieldState extends State<WafaSearchField> {
 
   void _onFocusChange() {
     if (mounted) setState(() => _focused = _focusNode.hasFocus);
-  }
-
-  void _onTextChange() {
-    if (mounted) setState(() {});
   }
 
   @override
@@ -99,27 +110,32 @@ class _WafaSearchFieldState extends State<WafaSearchField> {
                 ),
               ),
             ),
-            if (widget.controller.text.isNotEmpty)
-              Semantics(
-                button: true,
-                label: 'Clear search',
-                child: InkWell(
-                  onTap: () {
-                    widget.controller.clear();
-                    widget.onChanged?.call('');
-                    widget.onClear?.call();
-                  },
-                  borderRadius: BorderRadius.circular(metrics.radiusSmall),
-                  child: Padding(
-                    padding: EdgeInsets.all(metrics.sp4),
-                    child: Icon(
-                      LucideIcons.x,
-                      size: metrics.sp12,
-                      color: colors.textMuted,
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: widget.controller,
+              builder: (context, value, _) {
+                if (value.text.isEmpty) return const SizedBox.shrink();
+                return Semantics(
+                  button: true,
+                  label: 'Clear search',
+                  child: InkWell(
+                    onTap: () {
+                      widget.controller.clear();
+                      widget.onChanged?.call('');
+                      widget.onClear?.call();
+                    },
+                    borderRadius: BorderRadius.circular(metrics.radiusSmall),
+                    child: Padding(
+                      padding: EdgeInsets.all(metrics.sp4),
+                      child: Icon(
+                        LucideIcons.x,
+                        size: metrics.sp12,
+                        color: colors.textMuted,
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
+            ),
           ],
         ),
       ),

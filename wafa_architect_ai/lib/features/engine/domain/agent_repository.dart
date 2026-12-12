@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/error/either.dart';
 import '../../../core/error/failures.dart';
+import '../../chat/domain/chat_models.dart';
 import 'agent_event.dart';
 
 /// Pure-Dart cancellation handle bridged to Dio's `CancelToken` in `data/`.
@@ -47,11 +48,12 @@ abstract interface class AgentRepository {
 
   Stream<AgentEvent> sendPrompt({
     required String sessionId,
-    required String prompt,
-    required List<String> attachedContext,
-    required String workspaceId,
-    required String model,
-    required String stack,
+    required String message,
+    required String activeProjectPath,
+    String? modelId,
+    bool fastMode = false,
+    List<String> mentions = const [],
+    List<ChatAttachment> attachments = const [],
     AgentCancellationToken? cancelToken,
   });
 

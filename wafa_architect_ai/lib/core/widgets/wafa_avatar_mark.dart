@@ -4,10 +4,7 @@ import '../theme/wafa_theme.dart';
 
 /// Signature Wafa 'W' geometric mark inside a sky-tinted rounded box.
 class WafaAvatarMark extends StatelessWidget {
-  const WafaAvatarMark({
-    super.key,
-    this.size,
-  });
+  const WafaAvatarMark({super.key, this.size});
 
   final double? size;
 
@@ -29,9 +26,7 @@ class WafaAvatarMark extends StatelessWidget {
             width: metrics.borderWidth,
           ),
         ),
-        child: CustomPaint(
-          painter: _WafaLogoPainter(color: colors.accentSky),
-        ),
+        child: CustomPaint(painter: _WafaLogoPainter(color: colors.accentSky)),
       ),
     );
   }

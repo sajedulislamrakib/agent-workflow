@@ -108,10 +108,7 @@ class _ToastCard extends StatelessWidget {
           Container(
             width: metrics.dotSize,
             height: metrics.dotSize,
-            decoration: BoxDecoration(
-              color: accent,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
           ),
           SizedBox(width: metrics.sp8 + metrics.sp4 / 2),
           Flexible(

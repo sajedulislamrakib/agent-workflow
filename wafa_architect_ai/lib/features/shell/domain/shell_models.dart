@@ -73,34 +73,80 @@ class PersistedLayout {
 @immutable
 class ModelContextConfig {
   const ModelContextConfig({
-    this.model = 'Gemini 2.5 Pro',
+    this.model = 'Local Ollama (qwen2.5-coder:7b)',
+    this.modelId = kDefaultModelId,
     this.stack = 'Flutter + Supabase',
     this.endpoint = 'localhost:3333',
+    this.fastMode = false,
   });
 
   final String model;
+  final String modelId;
   final String stack;
   final String endpoint;
+  final bool fastMode;
 
   ModelContextConfig copyWith({
     String? model,
+    String? modelId,
     String? stack,
     String? endpoint,
+    bool? fastMode,
   }) {
     return ModelContextConfig(
       model: model ?? this.model,
+      modelId: modelId ?? this.modelId,
       stack: stack ?? this.stack,
       endpoint: endpoint ?? this.endpoint,
+      fastMode: fastMode ?? this.fastMode,
     );
   }
 }
 
-const List<String> kModelOptions = [
-  'Gemini 2.5 Pro',
-  'Gemini 2.5 Flash',
-  'Claude 3.7 Sonnet (Local Proxy)',
-  'Qwen 2.5 Coder 32B (Ollama)',
+/// A selectable model router preset. `id` is transmitted as `modelId`.
+@immutable
+class ModelPreset {
+  const ModelPreset({required this.id, required this.label, this.tier});
+
+  final String id;
+  final String label;
+  final String? tier;
+}
+
+/// Local-first default: Ollama `qwen2.5-coder:7b`, then Gemini 3.8 Flash tiers.
+const String kDefaultModelId = 'local-ollama';
+
+const List<ModelPreset> kModelCatalog = [
+  ModelPreset(
+    id: 'local-ollama',
+    label: 'Local Ollama (qwen2.5-coder:7b)',
+    tier: 'coding',
+  ),
+  ModelPreset(id: 'gemini-fast', label: 'Gemini 3.8 Flash (Fast)', tier: 'fast'),
+  ModelPreset(
+    id: 'gemini-coding',
+    label: 'Gemini 3.8 Flash (Coding)',
+    tier: 'coding',
+  ),
+  ModelPreset(
+    id: 'gemini-architect',
+    label: 'Gemini 3.8 Flash (Architect)',
+    tier: 'architect',
+  ),
+  ModelPreset(
+    id: 'openrouter-coder',
+    label: 'OpenRouter Claude Sonnet 4',
+    tier: 'coding',
+  ),
+  ModelPreset(id: 'groq-fast', label: 'Groq (Fast)', tier: 'fast'),
 ];
+
+ModelPreset modelPresetForId(String id) {
+  for (final preset in kModelCatalog) {
+    if (preset.id == id) return preset;
+  }
+  return kModelCatalog.first;
+}
 
 const List<String> kStackOptions = [
   'Flutter + Supabase',

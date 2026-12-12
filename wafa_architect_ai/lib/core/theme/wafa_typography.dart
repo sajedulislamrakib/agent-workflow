@@ -124,11 +124,7 @@ class WafaTypography extends ThemeExtension<WafaTypography> {
         weight: FontWeight.w500,
         height: 1.3,
       ),
-      code: _firaCode(
-        color: colors.textPrimary,
-        size: 13,
-        height: 1.6,
-      ),
+      code: _firaCode(color: colors.textPrimary, size: 13, height: 1.6),
       codeSmall: _firaCode(
         color: colors.textSecondary,
         size: 11.5,
@@ -165,7 +161,10 @@ class WafaTypography extends ThemeExtension<WafaTypography> {
   }
 
   @override
-  WafaTypography lerp(covariant ThemeExtension<WafaTypography>? other, double t) {
+  WafaTypography lerp(
+    covariant ThemeExtension<WafaTypography>? other,
+    double t,
+  ) {
     if (other is! WafaTypography) return this;
     return WafaTypography(
       title: TextStyle.lerp(title, other.title, t)!,
